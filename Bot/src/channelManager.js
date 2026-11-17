@@ -43,7 +43,9 @@ async function proveriDaLiJeLive(chatroomId) {
 
             channelState.isModerator = true; // Uvek dozvoli bota da radi
 
-            if (database.KORISTI_SUPABASE && database.supabase) {
+            // Upisuj u Supabase samo pri prvoj proveri ili kada se status strima zaista promenio (štedi ~2.800 nepotrebnih PATCH upita dnevno)
+            const statusChanged = liveState !== channelState.isStreamLive || channelState.isFirstLiveCheck;
+            if (statusChanged && database.KORISTI_SUPABASE && database.supabase) {
                 try {
                     const { data: updatedRows, error: updateErr } = await database.supabase
                         .from('channels')

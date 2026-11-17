@@ -155,8 +155,8 @@ state.memoryCleanupTimer = setInterval(() => {
 
 // ─── DISTRIBUTED LOCK & LEADER ELECTION ───────────────────────────────────────
 const CLUSTER_LOCK_ID = 'primary_bot_leader';
-const LEASE_DURATION_MS = 60000;
-const HEARTBEAT_INTERVAL_MS = 15000;
+const LEASE_DURATION_MS = 180000;
+const HEARTBEAT_INTERVAL_MS = 60000;
 const STARTUP_LOCK_WAIT_TIMEOUT_MS = 25000;
 const STARTUP_LOCK_RETRY_INTERVAL_MS = 2500;
 
@@ -475,7 +475,7 @@ async function start() {
 
             // 3b. Sinhronizuj pending pretplate iz Supabase baze
             await channelManager.syncPendingSubscriptions();
-            state.syncSubscriptionsTimer = setInterval(channelManager.syncPendingSubscriptions, 3 * 60 * 1000);
+            state.syncSubscriptionsTimer = setInterval(channelManager.syncPendingSubscriptions, 15 * 60 * 1000);
             if (state.syncSubscriptionsTimer && state.syncSubscriptionsTimer.unref) state.syncSubscriptionsTimer.unref();
         } catch (dbInitErr) {
             utils.log('ERR', `Greška pri početnoj inicijalizaciji iz baze: ${dbInitErr.message}`);
@@ -486,7 +486,7 @@ async function start() {
         connection.startLivenessWatchdog();
 
         // 5. Pokreni periodičnu proaktivnu proveru live statusa
-        state.checkLiveTimer = setInterval(channelManager.proveriDaLiSuLiveSvi, 2 * 60 * 1000);
+        state.checkLiveTimer = setInterval(channelManager.proveriDaLiSuLiveSvi, 3 * 60 * 1000);
         if (state.checkLiveTimer && state.checkLiveTimer.unref) state.checkLiveTimer.unref();
 
         // 5b. Pokreni periodičnu normalizaciju ljubavnih modifikatora ka 0% (svakih 2h po 1%)
