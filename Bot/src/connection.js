@@ -678,7 +678,7 @@ async function povezi(force = false) {
             povezi(true);
         };
 
-        state.centrifuge.on('connected', (ctx) => {
+        state.centrifuge.on('connected', () => {
             clearConnectingTimeout();
             state.isConnecting = false;
             state.isConnected = true;

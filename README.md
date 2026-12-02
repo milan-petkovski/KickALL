@@ -13,7 +13,7 @@
       <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" />
     </a>
     <a href="https://nodejs.org/">
-      <img src="https://img.shields.io/badge/Node.js-22.x-brightgreen?style=flat-square" alt="Node.js" />
+      <img src="https://img.shields.io/badge/Node.js-24.x-brightgreen?style=flat-square" alt="Node.js" />
     </a>
     <a href="#code-testing-and-verification">
       <img src="https://img.shields.io/badge/Tests-288%2F288%20Passing-brightgreen?style=flat-square" alt="Tests" />
@@ -166,7 +166,7 @@ Data persistence is powered by Supabase PostgreSQL with strict Row Level Securit
 
 ### Prerequisites
 
-- **Node.js**: Version 20.x or 22.x LTS
+- **Node.js**: Version 24.x LTS
 - **npm**: Version 10.x or newer
 - **Git**
 

@@ -1,6 +1,5 @@
 // Modul za upravljanje životnim ciklusom kanala, live statusom, auto-najavama i pretplatama
 
-const WebSocket = require('ws');
 const config = require('./config');
 const state = require('./state');
 const utils = require('./utils');
