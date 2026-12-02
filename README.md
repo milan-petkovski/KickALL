@@ -44,7 +44,7 @@
   - [1. Setting up the Bot Service (Bot/)](#1-setting-up-the-bot-service-bot)
   - [2. Setting up the Web Application (Website/)](#2-setting-up-the-web-application-website)
 - [Code Testing and Verification](#code-testing-and-verification)
-- [License & Support](#license--support)
+- [License & Author](#license--author)
 
 ---
 
@@ -52,7 +52,7 @@
 
 **KickALL** is an end-to-end web and server ecosystem engineered from scratch for creators on **Kick.com**. Unlike generic legacy solutions designed for Twitch, KickALL interfaces directly with Kick API services and real-time Pusher WebSocket infrastructure.
 
-The platform empowers streamers to manage chat auto-moderation, host provably fair giveaways, monitor viewer velocity in real time, and broadcast dynamic OBS overlay alerts with natural text-to-speech synthesis for donations and subscriptions—all from a single unified hub.
+The platform empowers streamers to manage chat auto-moderation, host provably fair giveaways, monitor viewer velocity in real time, and broadcast dynamic OBS overlay alerts with natural text-to-speech synthesis for donations and subscriptions, all from a single unified hub.
 
 ---
 
