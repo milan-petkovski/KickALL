@@ -29,6 +29,8 @@ function getChannelState(chatroomId) {
             watchtimeDailyDeltas: {},
             customCommands: {},
             autoAnnounces: [],
+            customTimers: [],
+            customTimerRuntime: {},
             botActive: false,
 
             // State / Trackers

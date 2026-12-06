@@ -7814,3 +7814,506 @@ button:active,
     max-width: 170px;
   }
 }
+
+/* ── Posebni tajmeri (Custom Timers u Automatskim porukama) ── */
+.custom-timers-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.custom-timers-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.custom-timers-header__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 240px;
+}
+
+.custom-timers-header__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.custom-timers-header__desc {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.custom-timers-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  color: var(--app-primary);
+  letter-spacing: 0;
+}
+
+.custom-timers-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.custom-timer-create-form {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.custom-timer-create-form[hidden] {
+  display: none;
+}
+
+.custom-timer-create-form__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.custom-timer-create-form__title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.custom-timer-create-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.custom-timer-range-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.custom-timer-range-sep {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.custom-timer-create-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.custom-timer-msg-rule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.95rem;
+}
+
+.custom-timer-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.custom-timer-inline-check input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--app-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.custom-timer-threshold-box {
+  max-width: 170px;
+}
+
+.custom-timer-threshold-box input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.custom-timer-form-error {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  border-radius: var(--radius-sm, 8px);
+  padding: 0.55rem 0.8rem;
+}
+
+.custom-timer-create-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+}
+
+.custom-timers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.custom-timer-card {
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color var(--transition-fast);
+}
+
+.custom-timer-card:hover {
+  border-color: var(--border-normal);
+}
+
+.custom-timer-card[open] {
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.custom-timer-card--paused {
+  opacity: 0.82;
+}
+
+.custom-timer-card__summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.95rem 1.1rem;
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+}
+
+.custom-timer-card__summary::-webkit-details-marker {
+  display: none;
+}
+
+.custom-timer-card__summary:focus-visible {
+  outline: 2px solid var(--app-primary);
+  outline-offset: -2px;
+}
+
+.custom-timer-card__summary-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex: 1;
+  min-width: 200px;
+  flex-wrap: wrap;
+}
+
+.custom-timer-card__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  rotate: -90deg;
+}
+
+.custom-timer-card[open] > .custom-timer-card__summary .custom-timer-card__chevron {
+  rotate: 0deg;
+  color: var(--app-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .custom-timer-card__chevron {
+    transition: rotate 0.2s ease, color 0.2s ease;
+  }
+
+  .custom-timer-card::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.25s ease, content-visibility 0.25s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  .custom-timer-card:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
+.custom-timer-card__name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.custom-timer-card__pills {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.custom-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.custom-timer-pill--active {
+  background: rgba(83, 252, 24, 0.12);
+  border: 1px solid rgba(83, 252, 24, 0.3);
+  color: #53fc18;
+}
+
+.custom-timer-pill--paused {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.custom-timer-pill--schedule {
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.26);
+  color: #c4b5fd;
+}
+
+.custom-timer-pill--count {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.custom-timer-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.custom-timer-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.custom-timer-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+
+.custom-timer-icon-btn:focus-visible {
+  outline: 2px solid var(--app-primary);
+  outline-offset: 2px;
+}
+
+.custom-timer-icon-btn--danger {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.22);
+  color: #ef4444;
+}
+
+.custom-timer-icon-btn--danger:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #f87171;
+}
+
+.custom-timer-card__body {
+  padding: 1rem 1.1rem 1.15rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.custom-timer-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.85rem;
+}
+
+.custom-timer-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.custom-timer-messages-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.custom-timer-messages-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.custom-timer-messages-box__title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.custom-timer-msg-add-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.custom-timer-msg-input-wrap {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.custom-timer-msg-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.72rem;
+  padding: 0 4px;
+}
+
+.custom-timer-msg-err {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+.custom-timer-msg-count {
+  color: var(--text-muted);
+  margin-inline-start: auto;
+}
+
+.custom-timer-msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.custom-timer-msg-item {
+  border: 1px solid var(--border-subtle);
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--bg-surface);
+}
+
+.custom-timer-msg-item--locked {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.04);
+}
+
+.custom-timer-msg-item__left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-timer-msg-item__idx {
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  color: var(--app-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+
+.custom-timer-msg-item__text {
+  font-size: 0.86rem;
+  color: var(--text-main);
+  line-height: 1.4;
+  word-break: break-word;
+  font-weight: 500;
+}
+
+.custom-timer-msg-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 640px) {
+  .custom-timer-range-row {
+    grid-template-columns: 1fr;
+  }
+
+  .custom-timer-range-sep {
+    text-align: left;
+  }
+
+  .custom-timer-threshold-box {
+    max-width: 100%;
+    width: 100%;
+  }
+}

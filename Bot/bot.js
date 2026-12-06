@@ -588,6 +588,7 @@ async function start() {
                     if (state.channels[chatroomId]) {
                         logDebouncedUpdate(`auto_messages::${chatroomId}`, `[REALTIME] Auto-poruke osvežene za kanal.`);
                         await database.ucitajAutoAnnounces(chatroomId);
+                        channelManager.pokreniAutoAnnounceTajmer(chatroomId);
                     }
                 }
             })

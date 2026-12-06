@@ -804,6 +804,7 @@ async function handleHttpRequest(req, res) {
                     await database.ucitajCustomKomande(chatroomId);
                     await database.ucitajBotConfig(chatroomId);
                     await database.ucitajEkonomiju(chatroomId);
+                    channelManager.pokreniAutoAnnounceTajmer(chatroomId);
                 }
 
                 utils.log('INFO', `[${chatroomId}] Bot konfiguracija i komande uspešno reloadovani preko API poziva.`);

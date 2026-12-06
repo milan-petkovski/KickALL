@@ -7,6 +7,7 @@ const database = require('./database');
 const messenger = require('./messenger');
 const watchtime = require('./watchtime');
 const streamAnalytics = require('./streamAnalytics');
+const autoTimers = require('./autoTimers');
 
 let botUsernameResolved = config.BOT_USERNAME || 'kickot';
 
@@ -94,6 +95,7 @@ async function proveriDaLiJeLive(chatroomId) {
                     }
                     channelState.porukePosleAnnounce = 0;
                     channelState.zadnjaAutoPorukaTs = Date.now();
+                    autoTimers.resetCustomTimerRuntime(channelState, true, channelState.zadnjaAutoPorukaTs);
                 } else if (!channelState.isStreamLive) {
                     try {
                         await streamAnalytics.onStreamOffline(chatroomId, channelUsername);
@@ -104,6 +106,7 @@ async function proveriDaLiJeLive(chatroomId) {
                     channelState.welcomedUsers.clear(); // Očisti pozdravljene korisnike za sledeći stream
                     channelState.porukePosleAnnounce = 0; // Resetuj brojač za "broj poruka" pravilo za sledeći stream
                     channelState.zadnjaAutoPorukaTs = 0;
+                    autoTimers.resetCustomTimerRuntime(channelState, false, 0);
                 }
             }
             channelState.isFirstLiveCheck = false;
@@ -139,54 +142,68 @@ function triggerAutoAnnounce(chatroomId) {
     messenger.posaljiPoruku(chatroomId, poruke[idx]);
 }
 
+function proveriCustomTajmere(chatroomId, now = Date.now()) {
+    const channelState = state.getChannelState(chatroomId);
+    if (!channelState || !channelState.botActive || !channelState.isStreamLive || channelState.isModerator === false) return;
+
+    const triggered = autoTimers.evaluateCustomTimers(channelState, now);
+    for (const item of triggered) {
+        const nextMins = Math.max(1, Math.round(item.nextIntervalMs / 60000));
+        utils.log('INFO', `[${channelState.channelUsername || chatroomId}] Poseban tajmer "${item.timer.name}" šalje poruku (sledeća za ~${nextMins} min).`);
+        messenger.posaljiPoruku(chatroomId, item.message);
+    }
+}
+
 function proveriAutoAnnounce(chatroomId) {
     const channelState = state.getChannelState(chatroomId);
     if (!channelState || !channelState.botActive || !channelState.isStreamLive || channelState.isModerator === false) return;
 
-    const poruke = channelState.autoAnnounces || [];
-    if (poruke.length === 0) return;
+    const now = Date.now();
 
+    // 1. Standardne automatske poruke
+    const poruke = channelState.autoAnnounces || [];
     const timeEnabled = !!channelState.announce_time_enabled;
     const msgEnabled = !!channelState.announce_msg_enabled;
 
-    if (!timeEnabled && !msgEnabled) return;
+    if (poruke.length > 0 && (timeEnabled || msgEnabled)) {
+        const intervalMs = Math.max(1, (Number(channelState.announce_interval_mins) || 15)) * 60 * 1000;
+        const threshold = Math.max(1, (Number(channelState.announce_message_threshold) || 30));
 
-    const now = Date.now();
-    const intervalMs = Math.max(1, (Number(channelState.announce_interval_mins) || 15)) * 60 * 1000;
-    const threshold = Math.max(1, (Number(channelState.announce_message_threshold) || 30));
+        // Inicijalizujemo timestamp ako još nije postavljen (npr. pri startu)
+        if (!channelState.zadnjaAutoPorukaTs) {
+            channelState.zadnjaAutoPorukaTs = now;
+        } else {
+            const timePassed = now - channelState.zadnjaAutoPorukaTs;
+            const msgsPassed = channelState.porukePosleAnnounce || 0;
 
-    // Inicijalizujemo timestamp ako još nije postavljen (npr. pri startu)
-    if (!channelState.zadnjaAutoPorukaTs) {
-        channelState.zadnjaAutoPorukaTs = now;
-        return;
+            let shouldTrigger = false;
+
+            if (timeEnabled && msgEnabled) {
+                // Preporučeni režim (oba uključena): prošao vremenski interval I bar definisan broj chat poruka
+                if (timePassed >= intervalMs && msgsPassed >= threshold) {
+                    shouldTrigger = true;
+                }
+            } else if (timeEnabled && !msgEnabled) {
+                // Samo vremenski interval
+                if (timePassed >= intervalMs) {
+                    shouldTrigger = true;
+                }
+            } else if (!timeEnabled && msgEnabled) {
+                // Samo broj poruka (uz zaštitni razmak od 60 sekundi protiv flood/spam-a)
+                const MIN_MSG_ONLY_GAP_MS = 60 * 1000;
+                if (msgsPassed >= threshold && timePassed >= MIN_MSG_ONLY_GAP_MS) {
+                    shouldTrigger = true;
+                }
+            }
+
+            if (shouldTrigger) {
+                triggerAutoAnnounce(chatroomId);
+            }
+        }
     }
 
-    const timePassed = now - channelState.zadnjaAutoPorukaTs;
-    const msgsPassed = channelState.porukePosleAnnounce || 0;
-
-    let shouldTrigger = false;
-
-    if (timeEnabled && msgEnabled) {
-        // Preporučeni režim (oba uključena): prošao vremenski interval I bar definisan broj chat poruka
-        if (timePassed >= intervalMs && msgsPassed >= threshold) {
-            shouldTrigger = true;
-        }
-    } else if (timeEnabled && !msgEnabled) {
-        // Samo vremenski interval
-        if (timePassed >= intervalMs) {
-            shouldTrigger = true;
-        }
-    } else if (!timeEnabled && msgEnabled) {
-        // Samo broj poruka (uz zaštitni razmak od 60 sekundi protiv flood/spam-a)
-        const MIN_MSG_ONLY_GAP_MS = 60 * 1000;
-        if (msgsPassed >= threshold && timePassed >= MIN_MSG_ONLY_GAP_MS) {
-            shouldTrigger = true;
-        }
-    }
-
-    if (shouldTrigger) {
-        triggerAutoAnnounce(chatroomId);
-    }
+    // 2. Posebni tajmeri (potpuno nezavisni od standardnih automatskih poruka)
+    proveriCustomTajmere(chatroomId, now);
 }
 
 function pokreniAutoAnnounceTajmer(chatroomId) {
@@ -198,10 +215,14 @@ function pokreniAutoAnnounceTajmer(chatroomId) {
         channelState.autoAnnounceTimer = null;
     }
 
-    // Pokrećemo kontrolni pulsni tajmer ako je bot aktivan i ako je omogućeno barem jedno pravilo
-    if (channelState.botActive && (channelState.announce_time_enabled || channelState.announce_msg_enabled)) {
-        if (!channelState.zadnjaAutoPorukaTs) {
-            channelState.zadnjaAutoPorukaTs = Date.now();
+    const hasStandard = !!(channelState.announce_time_enabled || channelState.announce_msg_enabled);
+    const hasCustom = autoTimers.hasActiveCustomTimer(channelState);
+
+    // Pokrećemo kontrolni pulsni tajmer ako je bot aktivan i omogućeno je standardno pravilo ili bar jedan poseban tajmer
+    if (channelState.botActive && (hasStandard || hasCustom)) {
+        const now = Date.now();
+        if (hasStandard && !channelState.zadnjaAutoPorukaTs) {
+            channelState.zadnjaAutoPorukaTs = now;
         }
 
         // Provera na svakih 30 sekundi omogućava precizno okidanje čim se steknu uslovi
@@ -491,6 +512,7 @@ module.exports = {
     proveriDaLiJeLive,
     proveriDaLiSuLiveSvi,
     triggerAutoAnnounce,
+    proveriCustomTajmere,
     proveriAutoAnnounce,
     pokreniAutoAnnounceTajmer,
     pokreniKanal,

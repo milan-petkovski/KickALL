@@ -1230,6 +1230,23 @@ test('Kickot - dashboard.js ima 100% validnu JavaScript sintaksu bez grešaka', 
   }, 'dashboard.js sadrži sintaksnu grešku!');
 });
 
+test('Kickot - Posebni tajmeri u okviru Automatskih poruka su prisutni u HTML, CSS i JS', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const htmlContent = fs.readFileSync(path.join(__dirname, '../kickot/dashboard.html'), 'utf8');
+  const cssContent = fs.readFileSync(path.join(__dirname, '../kickot/css/kickot.css'), 'utf8');
+  const jsContent = fs.readFileSync(path.join(__dirname, '../kickot/js/dashboard.js'), 'utf8');
+
+  assert.ok(htmlContent.includes('id="customTimersSection"'), 'dashboard.html mora imati sekciju Posebni tajmeri');
+  assert.ok(htmlContent.includes('id="createCustomTimerForm"'), 'dashboard.html mora imati formu za kreiranje novog tajmera');
+  assert.ok(htmlContent.includes('id="newTimerMinMins"') && htmlContent.includes('id="newTimerMaxMins"'), 'dashboard.html mora imati polja za opseg intervala u minutima');
+  assert.ok(cssContent.includes('.custom-timer-card__summary'), 'kickot.css mora imati stilove za kartice posebnih tajmera');
+  assert.ok(jsContent.includes('__KICKOT_TIMER_V1__:'), 'dashboard.js mora koristiti verziran prefiks za serijalizaciju tajmera');
+  assert.ok(jsContent.includes('function parseAutoMessageRowsClient('), 'dashboard.js mora imati parser redova za posebne tajmere');
+  assert.ok(jsContent.includes('function renderCustomTimersList('), 'dashboard.js mora imati render funkciju za listu posebnih tajmera');
+  assert.ok(jsContent.includes('function initCustomTimersUI('), 'dashboard.js mora imati inicijalizaciju UI događaja za posebne tajmere');
+});
+
 
 
 

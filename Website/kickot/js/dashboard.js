@@ -746,7 +746,9 @@ function renderPlanLimitBanners() {
       annBanner.innerHTML = '';
     } else {
       annBanner.style.display = 'flex';
-      const annCount = typeof localAnnounces !== 'undefined' && localAnnounces ? localAnnounces.length : 0;
+      const annCount = typeof getTotalAutoMessageCount === 'function'
+        ? getTotalAutoMessageCount()
+        : (typeof localAnnounces !== 'undefined' && localAnnounces ? localAnnounces.length : 0);
       const maxAnn = limits.maxAutoAnnounces;
       annBanner.innerHTML = `
         <div style="display:flex; align-items:center; gap:12px;">
@@ -1094,7 +1096,12 @@ let realtimeNotifSub = null;
 let realtimeChangelogSub = null;
 let realtimeSongRequestSub = null;
 let configLoaded = false;
+const CUSTOM_TIMER_PREFIX = '__KICKOT_TIMER_V1__:';
 let localAnnounces = [];   // cached auto-announce messages
+let localCustomTimers = []; // cached independent custom timers (e.g. sponsors/promos)
+const expandedCustomTimerIds = new Set();
+const pendingTimerDeleteConfirm = new Map();
+let customTimersSaveTimer = null;
 let activeLeaderboardType = localStorage.getItem('active-leaderboard-tab') || 'combined'; // 'chatters', 'watchtime', 'combined'
 let activeMiniLbTab = 'combined'; // 'combined', 'chatters', 'watchtime'
 let activeCommandsTab = 'custom'; // only custom commands are used now
@@ -4993,15 +5000,19 @@ async function loadBotConfig() {
     // Load mini games config (max_bet, enabled) from mini_games table
     loadMinigamesConfig().catch(() => { });
 
-    // Load auto announce list from auto_announces table
+    // Load auto announce list + custom timers from auto_messages table
     getSbPanels().from('auto_messages')
-      .select('message')
+      .select('message, enabled, position')
       .eq('channel_id', activeChannel.id)
       .order('position', { ascending: true })
       .then(({ data: annData }) => {
-        localAnnounces = Array.isArray(annData) ? annData.map(r => r.message) : [];
+        const parsed = parseAutoMessageRowsClient(annData);
+        localAnnounces = parsed.standardMessages;
+        localCustomTimers = parsed.customTimers;
         renderAnnounceList();
+        renderCustomTimersList();
         renderPlanLimitBanners();
+        updateOverviewModulesUI();
       }).catch(() => { });
 
     // Render store items and redemptions after config is loaded
@@ -5016,7 +5027,10 @@ async function loadBotConfig() {
     document.getElementById('botActiveToggle').checked = data.bot_active || false;
   } else {
     localAnnounces = [];
+    localCustomTimers = [];
+    expandedCustomTimerIds.clear();
     renderAnnounceList();
+    renderCustomTimersList();
     document.getElementById('cfgAnnounceInterval').value = 15;
     document.getElementById('cfgAnnounceThreshold').value = 30;
     document.getElementById('cfgAnnounceTimeEnabled').checked = true;
@@ -5249,7 +5263,9 @@ async function saveChatAlerts() {
   return error || null;
 }
 
-// Čuva automatske najave direktno u namensku tabelu `auto_messages`.
+// Čuva standardne automatske najave i posebne tajmere u namensku tabelu `auto_messages`.
+// Posebni tajmeri se čuvaju sa `enabled: false` i prefiksom `__KICKOT_TIMER_V1__:` kako ih
+// eventualne starije verzije bota (koje filtriraju `.eq('enabled', true)`) nikada ne bi poslale kao običan tekst.
 async function saveAutoAnnounces() {
   if (!activeChannel) return null;
   // Fetch existing items for rollback safety before deletion
@@ -5258,16 +5274,40 @@ async function saveAutoAnnounces() {
   const { error: delErr } = await getSbPanels().from('auto_messages').delete().eq('channel_id', activeChannel.id);
   if (delErr) return delErr;
 
+  const nowIso = new Date().toISOString();
+  const rows = [];
+
   if (Array.isArray(localAnnounces) && localAnnounces.length > 0) {
-    const rows = localAnnounces.map((msg, idx) => ({
-      user_id: getChannelOwnerId(),
-      channel_id: activeChannel.id,
-      message: msg,
-      enabled: true,
-      position: idx,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    }));
+    localAnnounces.forEach((msg, idx) => {
+      rows.push({
+        user_id: getChannelOwnerId(),
+        channel_id: activeChannel.id,
+        message: msg,
+        enabled: true,
+        position: idx,
+        created_at: nowIso,
+        updated_at: nowIso
+      });
+    });
+  }
+
+  if (Array.isArray(localCustomTimers) && localCustomTimers.length > 0) {
+    localCustomTimers.forEach((timer, idx) => {
+      const normalized = normalizeCustomTimerClient(timer, idx);
+      if (!normalized) return;
+      rows.push({
+        user_id: getChannelOwnerId(),
+        channel_id: activeChannel.id,
+        message: CUSTOM_TIMER_PREFIX + JSON.stringify(normalized),
+        enabled: false,
+        position: 10000 + idx,
+        created_at: nowIso,
+        updated_at: nowIso
+      });
+    });
+  }
+
+  if (rows.length > 0) {
     const { error: insErr } = await getSbPanels().from('auto_messages').insert(rows);
     if (insErr) {
       // Attempt rollback if insert failed
@@ -5637,7 +5677,7 @@ function handleAnnounceInputChange(val) {
     }
     if (inputEl) inputEl.style.borderColor = '#EF4444';
     if (addBtn) addBtn.disabled = true;
-  } else if (limits.maxAutoAnnounces !== Infinity && localAnnounces.length >= limits.maxAutoAnnounces) {
+  } else if (limits.maxAutoAnnounces !== Infinity && getTotalAutoMessageCount() >= limits.maxAutoAnnounces) {
     if (errEl) {
       errEl.textContent = `Dostignut je limit od ${limits.maxAutoAnnounces} poruka za ${limits.name} paket.`;
       errEl.style.display = 'block';
@@ -5666,7 +5706,7 @@ function renderAnnounceList() {
   if (!el) return;
 
   const limits = getPlanLimits();
-  const isLimitReached = limits.maxAutoAnnounces !== Infinity && localAnnounces.length >= limits.maxAutoAnnounces;
+  const isLimitReached = limits.maxAutoAnnounces !== Infinity && getTotalAutoMessageCount() >= limits.maxAutoAnnounces;
 
   // Disable add button if limit reached
   if (addBtn) {
@@ -5759,9 +5799,9 @@ function addAnnounceMessage() {
     return;
   }
 
-  // Check plan limits for auto announces
+  // Check plan limits for auto announces (standard + custom timers combined)
   const limits = getPlanLimits();
-  if (limits.maxAutoAnnounces !== Infinity && localAnnounces.length >= limits.maxAutoAnnounces) {
+  if (limits.maxAutoAnnounces !== Infinity && getTotalAutoMessageCount() >= limits.maxAutoAnnounces) {
     if (errEl) {
       errEl.textContent = `Dostignut je limit od ${limits.maxAutoAnnounces} automatskih poruka za ${limits.name} paket.`;
       errEl.style.display = 'block';
@@ -5779,6 +5819,7 @@ function addAnnounceMessage() {
   input.value = '';
   handleAnnounceInputChange('');
   renderAnnounceList();
+  renderCustomTimersList();
   renderPlanLimitBanners(); // Update the announce banner
   saveBotConfig(true); // Instant tihi autosave u bazu
   showToast('success', 'Automatska poruka uspešno dodata i sačuvana!');
@@ -5814,6 +5855,11 @@ function flushPendingBotConfigSaves() {
     }
     saveBotConfig(true);
   }
+  if (customTimersSaveTimer) {
+    clearTimeout(customTimersSaveTimer);
+    customTimersSaveTimer = null;
+    persistCustomTimers(true);
+  }
 }
 
 window.addEventListener('beforeunload', () => {
@@ -5831,10 +5877,753 @@ function deleteAnnounceMessage(i) {
   if (i < 0 || i >= localAnnounces.length) return;
   localAnnounces.splice(i, 1);
   renderAnnounceList();
+  renderCustomTimersList();
   renderPlanLimitBanners(); // Update the announce banner
   handleAnnounceInputChange(document.getElementById('newAnnounceInput')?.value || '');
   saveBotConfig(true); // Instant tihi autosave u bazu
   showToast('info', 'Automatska poruka je uklonjena.');
+}
+
+// ═══════════════════════════════════════════════════════════
+// POSEBNI TAJMERI (CUSTOM TIMERS U OKVIRU AUTOMATSKIH PORUKA)
+// ═══════════════════════════════════════════════════════════
+
+function clampTimerInt(value, min, max, fallback) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function normalizeCustomTimerClient(raw, fallbackIdx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const idRaw = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const id = idRaw ? idRaw.slice(0, 80) : `tmr_${Date.now()}_${fallbackIdx}`;
+
+  const nameRaw = typeof raw.name === 'string' ? raw.name.trim() : '';
+  const name = (nameRaw || `Tajmer ${fallbackIdx + 1}`).slice(0, 60);
+
+  const intervalMin = clampTimerInt(raw.interval_min_mins, 1, 1440, 5);
+  const intervalMaxRaw = raw.interval_max_mins !== undefined && raw.interval_max_mins !== null && raw.interval_max_mins !== ''
+    ? clampTimerInt(raw.interval_max_mins, 1, 1440, intervalMin)
+    : intervalMin;
+  const intervalMax = Math.max(intervalMin, intervalMaxRaw);
+
+  const timeEnabled = raw.time_enabled !== undefined ? Boolean(raw.time_enabled) : true;
+  const msgEnabled = raw.msg_enabled !== undefined ? Boolean(raw.msg_enabled) : false;
+  const messageThreshold = clampTimerInt(raw.message_threshold, 1, 1000, 10);
+
+  const seen = new Set();
+  const messages = [];
+  if (Array.isArray(raw.messages)) {
+    raw.messages.forEach(item => {
+      if (typeof item !== 'string') return;
+      const trimmed = item.trim().slice(0, 500);
+      if (!trimmed || seen.has(trimmed)) return;
+      seen.add(trimmed);
+      messages.push(trimmed);
+    });
+  }
+
+  return {
+    id,
+    name,
+    enabled: raw.enabled !== undefined ? Boolean(raw.enabled) : true,
+    time_enabled: timeEnabled,
+    interval_min_mins: intervalMin,
+    interval_max_mins: intervalMax,
+    msg_enabled: msgEnabled,
+    message_threshold: messageThreshold,
+    messages
+  };
+}
+
+function parseAutoMessageRowsClient(rows) {
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const standardMessages = [];
+  const customTimers = [];
+
+  safeRows.forEach(row => {
+    if (!row || typeof row.message !== 'string') return;
+    if (row.message.startsWith(CUSTOM_TIMER_PREFIX)) {
+      try {
+        const parsed = JSON.parse(row.message.slice(CUSTOM_TIMER_PREFIX.length));
+        const normalized = normalizeCustomTimerClient(parsed, customTimers.length);
+        if (normalized) customTimers.push(normalized);
+      } catch (_) {
+        // Ignore malformed timer row
+      }
+      return;
+    }
+    if (row.enabled === false) return;
+    const trimmed = row.message.trim();
+    if (trimmed) standardMessages.push(trimmed);
+  });
+
+  return { standardMessages, customTimers };
+}
+
+function getTotalAutoMessageCount() {
+  const stdCount = Array.isArray(localAnnounces) ? localAnnounces.length : 0;
+  const customCount = Array.isArray(localCustomTimers)
+    ? localCustomTimers.reduce((sum, t) => sum + (Array.isArray(t.messages) ? t.messages.length : 0), 0)
+    : 0;
+  return stdCount + customCount;
+}
+
+function hasActiveCustomTimers() {
+  if (!Array.isArray(localCustomTimers)) return false;
+  return localCustomTimers.some(t => t && t.enabled && (t.time_enabled || t.msg_enabled));
+}
+
+function formatTimerScheduleLabel(timer) {
+  const parts = [];
+  if (timer.time_enabled) {
+    if (timer.interval_max_mins > timer.interval_min_mins) {
+      parts.push(`Na ${timer.interval_min_mins} do ${timer.interval_max_mins} min`);
+    } else {
+      parts.push(`Na ${timer.interval_min_mins} min`);
+    }
+  }
+  if (timer.msg_enabled) {
+    parts.push(`min ${timer.message_threshold} poruka`);
+  }
+  if (parts.length === 0) return 'Bez pravila slanja';
+  return parts.join(' + ');
+}
+
+function formatTimerIntervalHint(timer) {
+  if (!timer.time_enabled) {
+    return 'Vremenski interval je isključen za ovaj tajmer.';
+  }
+  if (timer.interval_max_mins > timer.interval_min_mins) {
+    return `Bot šalje nasumično svakih ${timer.interval_min_mins} do ${timer.interval_max_mins} minuta (samo dok je strim live).`;
+  }
+  return `Bot šalje tačno na svakih ${timer.interval_min_mins} minuta (samo dok je strim live).`;
+}
+
+function formatMessageCountLabel(count) {
+  if (count === 1) return '1 poruka';
+  if (count >= 2 && count <= 4) return `${count} poruke`;
+  return `${count} poruka`;
+}
+
+async function persistCustomTimers(silent = true) {
+  if (!activeChannel) return;
+  try {
+    const err = await saveAutoAnnounces();
+    if (err) {
+      showToast('error', 'Greška pri čuvanju posebnih tajmera.');
+      return;
+    }
+    notifyBotToReload();
+    updateOverviewModulesUI();
+    if (!silent) {
+      showToast('success', 'Podešavanja posebnog tajmera sačuvana!');
+    }
+  } catch (_) {
+    showToast('error', 'Mrežna greška pri čuvanju posebnih tajmera.');
+  }
+}
+
+function scheduleCustomTimersSave(toastMessage = '') {
+  clearTimeout(customTimersSaveTimer);
+  customTimersSaveTimer = setTimeout(async () => {
+    customTimersSaveTimer = null;
+    await persistCustomTimers(true);
+    if (toastMessage) {
+      showToast('success', toastMessage);
+    }
+  }, 450);
+}
+
+function updateCustomTimersCountBadge() {
+  const badge = document.getElementById('customTimersCountBadge');
+  if (!badge) return;
+  const total = localCustomTimers.length;
+  const activeCount = localCustomTimers.filter(t => t.enabled).length;
+  if (total === 0) {
+    badge.textContent = '0 tajmera';
+  } else if (total === 1) {
+    badge.textContent = activeCount === 1 ? '1 aktivan' : '1 pauziran';
+  } else {
+    badge.textContent = `${activeCount} / ${total} aktivno`;
+  }
+}
+
+function setCreateTimerFormOpen(isOpen) {
+  const form = document.getElementById('createCustomTimerForm');
+  const toggleBtn = document.getElementById('btnToggleCreateTimer');
+  const errEl = document.getElementById('newTimerFormError');
+  if (!form || !toggleBtn) return;
+
+  form.hidden = !isOpen;
+  toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = '';
+  }
+
+  if (isOpen) {
+    const nameInput = document.getElementById('newTimerName');
+    if (nameInput) nameInput.focus();
+  } else {
+    form.reset();
+    const minEl = document.getElementById('newTimerMinMins');
+    const maxEl = document.getElementById('newTimerMaxMins');
+    const thrEl = document.getElementById('newTimerMsgThreshold');
+    const msgCheck = document.getElementById('newTimerMsgEnabled');
+    if (minEl) minEl.value = '5';
+    if (maxEl) maxEl.value = '15';
+    if (thrEl) {
+      thrEl.value = '10';
+      thrEl.disabled = true;
+    }
+    if (msgCheck) msgCheck.checked = false;
+  }
+}
+
+function renderCustomTimersList() {
+  const container = document.getElementById('customTimersList');
+  if (!container) return;
+
+  updateCustomTimersCountBadge();
+
+  if (!Array.isArray(localCustomTimers) || localCustomTimers.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state__icon">
+          <svg fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="22">
+            <line x1="10" x2="14" y1="2" y2="2"></line>
+            <line x1="12" x2="15" y1="14" y2="11"></line>
+            <circle cx="12" cy="14" r="8"></circle>
+          </svg>
+        </div>
+        <div class="empty-state__title">Nema posebnih tajmera</div>
+        <p class="empty-state__desc">Dodaj poseban tajmer (npr. za sponzora ili promo najave na 5 do 15 minuta) i ubaci samo njegove poruke bez mešanja sa standardnim najavama.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const limits = getPlanLimits();
+  const totalLimit = limits.maxAutoAnnounces;
+  const totalCount = getTotalAutoMessageCount();
+  const isLimitReached = totalLimit !== Infinity && totalCount >= totalLimit;
+  let runningMsgIndex = localAnnounces.length;
+
+  container.innerHTML = localCustomTimers.map((timer) => {
+    const isOpen = expandedCustomTimerIds.has(timer.id);
+    const isPendingDelete = pendingTimerDeleteConfirm.has(timer.id);
+    const safeId = escapeHtml(timer.id);
+    const safeName = escapeHtml(timer.name);
+    const scheduleText = escapeHtml(formatTimerScheduleLabel(timer));
+    const msgCountText = formatMessageCountLabel(timer.messages.length);
+    const intervalHintText = escapeHtml(formatTimerIntervalHint(timer));
+
+    const messagesHtml = timer.messages.length === 0
+      ? '<div class="custom-timer-msg-empty">Ovaj tajmer još nema poruka. Unesi prvu poruku iznad i klikni Dodaj.</div>'
+      : timer.messages.map((msg, msgIdx) => {
+        const globalPos = runningMsgIndex++;
+        const isLocked = totalLimit !== Infinity && globalPos >= totalLimit;
+        return `
+          <div class="custom-timer-msg-item ${isLocked ? 'custom-timer-msg-item--locked' : ''}">
+            <div class="custom-timer-msg-item__left">
+              <span class="custom-timer-msg-item__idx">#${msgIdx + 1}</span>
+              <span class="custom-timer-msg-item__text">${escapeHtml(msg)}</span>
+            </div>
+            <button type="button" class="custom-timer-icon-btn custom-timer-icon-btn--danger" data-timer-action="delete-message" data-timer-id="${safeId}" data-msg-index="${msgIdx}" aria-label="Obriši poruku #${msgIdx + 1}" title="Obriši poruku">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+    const needsMessageWarning = timer.enabled && timer.messages.length === 0
+      ? `<div class="custom-timer-warning">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Dodaj bar jednu poruku da bi ovaj tajmer počeo da šalje u čet.</span>
+        </div>`
+      : '';
+
+    const deleteBtnContent = isPendingDelete
+      ? '<span style="font-size:0.7rem; font-weight:800; padding:0 4px;">Potvrdi</span>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>';
+
+    return `
+      <details class="custom-timer-card ${timer.enabled ? '' : 'custom-timer-card--paused'}" data-timer-id="${safeId}" ${isOpen ? 'open' : ''}>
+        <summary class="custom-timer-card__summary">
+          <div class="custom-timer-card__summary-left">
+            <span class="custom-timer-card__chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
+            <span class="custom-timer-card__name" data-timer-name-display="${safeId}">${safeName}</span>
+            <div class="custom-timer-card__pills">
+              <span class="custom-timer-pill ${timer.enabled ? 'custom-timer-pill--active' : 'custom-timer-pill--paused'}" data-timer-status-pill="${safeId}">${timer.enabled ? 'Aktivan' : 'Pauziran'}</span>
+              <span class="custom-timer-pill custom-timer-pill--schedule" data-timer-schedule-pill="${safeId}">${scheduleText}</span>
+              <span class="custom-timer-pill custom-timer-pill--count">${msgCountText}</span>
+            </div>
+          </div>
+          <div class="custom-timer-card__actions" data-stop-summary-toggle="true">
+            <label class="toggle-switch" title="${timer.enabled ? 'Pauziraj tajmer' : 'Aktiviraj tajmer'}">
+              <input type="checkbox" data-timer-action="toggle-enabled" data-timer-id="${safeId}" aria-label="Aktiviraj tajmer ${safeName}" ${timer.enabled ? 'checked' : ''}/>
+              <span class="toggle-track"></span>
+            </label>
+            <button type="button" class="custom-timer-icon-btn custom-timer-icon-btn--danger" data-timer-action="delete-timer" data-timer-id="${safeId}" style="${isPendingDelete ? 'width:auto; padding:0 8px;' : ''}" aria-label="${isPendingDelete ? 'Potvrdi brisanje tajmera ' + safeName : 'Obriši tajmer ' + safeName}" title="${isPendingDelete ? 'Klikni ponovo da obrišeš tajmer' : 'Obriši tajmer'}">
+              ${deleteBtnContent}
+            </button>
+          </div>
+        </summary>
+        <div class="custom-timer-card__body">
+          ${needsMessageWarning}
+          <div class="custom-timer-settings-grid">
+            <div class="announces-interval-card">
+              <div class="announces-interval-card__header">
+                <label class="announces-interval-card__title" for="timerTimeToggle_${safeId}">Vremenski interval</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="timerTimeToggle_${safeId}" data-timer-field="time_enabled" data-timer-id="${safeId}" ${timer.time_enabled ? 'checked' : ''}/>
+                  <span class="toggle-track"></span>
+                </label>
+              </div>
+              <div class="config-field">
+                <label class="config-hint" for="timerName_${safeId}">Naziv tajmera</label>
+                <input type="text" class="form-input" id="timerName_${safeId}" data-timer-field="name" data-timer-id="${safeId}" maxlength="60" value="${safeName}" placeholder="npr. Sponzor"/>
+              </div>
+              <div class="config-field">
+                <div class="custom-timer-range-row">
+                  <div class="input-with-suffix">
+                    <input type="number" class="form-input" id="timerMin_${safeId}" data-timer-field="interval_min_mins" data-timer-id="${safeId}" inputmode="numeric" min="1" max="1440" value="${timer.interval_min_mins}" ${timer.time_enabled ? '' : 'disabled'} aria-label="Minimalan interval u minutima za ${safeName}"/>
+                    <span class="input-suffix">od min</span>
+                  </div>
+                  <span class="custom-timer-range-sep" aria-hidden="true">do</span>
+                  <div class="input-with-suffix">
+                    <input type="number" class="form-input" id="timerMax_${safeId}" data-timer-field="interval_max_mins" data-timer-id="${safeId}" inputmode="numeric" min="1" max="1440" value="${timer.interval_max_mins}" ${timer.time_enabled ? '' : 'disabled'} aria-label="Maksimalan interval u minutima za ${safeName}"/>
+                    <span class="input-suffix">do min</span>
+                  </div>
+                </div>
+                <span class="config-hint" data-timer-interval-hint="${safeId}">${intervalHintText}</span>
+              </div>
+            </div>
+
+            <div class="announces-interval-card">
+              <div class="announces-interval-card__header">
+                <label class="announces-interval-card__title" for="timerMsgToggle_${safeId}">Uslov za broj chat poruka</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="timerMsgToggle_${safeId}" data-timer-field="msg_enabled" data-timer-id="${safeId}" ${timer.msg_enabled ? 'checked' : ''}/>
+                  <span class="toggle-track"></span>
+                </label>
+              </div>
+              <div class="config-field">
+                <div class="input-with-suffix input-with-suffix--wide">
+                  <input type="number" class="form-input" id="timerThreshold_${safeId}" data-timer-field="message_threshold" data-timer-id="${safeId}" inputmode="numeric" min="1" max="1000" value="${timer.message_threshold}" ${timer.msg_enabled ? '' : 'disabled'} aria-label="Minimalan broj chat poruka za ${safeName}"/>
+                  <span class="input-suffix">broj poruka</span>
+                </div>
+                <span class="config-hint">Opcioni uslov: koliko poruka u četu mora da prođe pre nego što ovaj tajmer pošalje svoju sledeću poruku.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="custom-timer-messages-box">
+            <div class="custom-timer-messages-box__head">
+              <span class="custom-timer-messages-box__title">Poruke za tajmer "${safeName}" (${msgCountText})</span>
+              <span class="config-hint">Rotiraju se isključivo poruke iz ovog tajmera.</span>
+            </div>
+            <div class="custom-timer-msg-add-row">
+              <div class="custom-timer-msg-input-wrap">
+                <input type="text" class="form-input" id="timerNewMsgInput_${safeId}" data-timer-new-msg="${safeId}" maxlength="500" placeholder="Unesi poruku za ${safeName}..." aria-label="Nova poruka za tajmer ${safeName}"/>
+                <div class="custom-timer-msg-meta">
+                  <span class="custom-timer-msg-err" id="timerNewMsgErr_${safeId}" hidden></span>
+                  <span class="custom-timer-msg-count" id="timerNewMsgCount_${safeId}">0 / 500</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm kx-87" data-timer-action="add-message" data-timer-id="${safeId}" ${isLimitReached ? 'disabled title="Dostignut je limit automatskih poruka za tvoj paket"' : ''}>
+                <svg fill="none" height="14" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" width="14"><line x1="12" x2="12" y1="5" y2="19"></line><line x1="5" x2="19" y1="12" y2="12"></line></svg>
+                Dodaj poruku
+              </button>
+            </div>
+            <div class="custom-timer-msg-list">
+              ${messagesHtml}
+            </div>
+          </div>
+        </div>
+      </details>
+    `;
+  }).join('');
+}
+
+function addMessageToCustomTimer(timerId) {
+  const timer = localCustomTimers.find(t => t.id === timerId);
+  if (!timer) return;
+
+  const input = document.getElementById(`timerNewMsgInput_${timerId}`);
+  const errEl = document.getElementById(`timerNewMsgErr_${timerId}`);
+  if (!input) return;
+
+  const msg = input.value.trim();
+  if (!msg) {
+    if (errEl) {
+      errEl.textContent = 'Poruka ne može biti prazna.';
+      errEl.hidden = false;
+    }
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    return;
+  }
+
+  if (timer.messages.includes(msg)) {
+    if (errEl) {
+      errEl.textContent = 'Ova poruka već postoji u ovom tajmeru.';
+      errEl.hidden = false;
+    }
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    return;
+  }
+
+  const limits = getPlanLimits();
+  if (limits.maxAutoAnnounces !== Infinity && getTotalAutoMessageCount() >= limits.maxAutoAnnounces) {
+    if (errEl) {
+      errEl.textContent = `Dostignut je limit od ${limits.maxAutoAnnounces} automatskih poruka za ${limits.name} paket.`;
+      errEl.hidden = false;
+    }
+    showToast('warning', `Dostignut je limit od ${limits.maxAutoAnnounces} poruka za ${limits.name} paket.`);
+    openUpgradeModal('announces');
+    return;
+  }
+
+  timer.messages.push(msg.slice(0, 500));
+  expandedCustomTimerIds.add(timer.id);
+  renderCustomTimersList();
+  renderAnnounceList();
+  renderPlanLimitBanners();
+  persistCustomTimers(true);
+  showToast('success', `Poruka dodata u tajmer "${timer.name}"!`);
+
+  const nextInput = document.getElementById(`timerNewMsgInput_${timerId}`);
+  if (nextInput) nextInput.focus();
+}
+
+function initCustomTimersUI() {
+  const toggleBtn = document.getElementById('btnToggleCreateTimer');
+  const cancelBtn = document.getElementById('btnCancelCreateTimer');
+  const cancelTopBtn = document.getElementById('btnCancelCreateTimerTop');
+  const form = document.getElementById('createCustomTimerForm');
+  const newMsgCheck = document.getElementById('newTimerMsgEnabled');
+  const newMsgThreshold = document.getElementById('newTimerMsgThreshold');
+  const listEl = document.getElementById('customTimersList');
+
+  if (toggleBtn && form && !toggleBtn.dataset.bound) {
+    toggleBtn.dataset.bound = 'true';
+    toggleBtn.addEventListener('click', () => {
+      setCreateTimerFormOpen(form.hidden);
+    });
+  }
+
+  if (cancelBtn && !cancelBtn.dataset.bound) {
+    cancelBtn.dataset.bound = 'true';
+    cancelBtn.addEventListener('click', () => setCreateTimerFormOpen(false));
+  }
+
+  if (cancelTopBtn && !cancelTopBtn.dataset.bound) {
+    cancelTopBtn.dataset.bound = 'true';
+    cancelTopBtn.addEventListener('click', () => setCreateTimerFormOpen(false));
+  }
+
+  if (newMsgCheck && newMsgThreshold && !newMsgCheck.dataset.bound) {
+    newMsgCheck.dataset.bound = 'true';
+    newMsgCheck.addEventListener('change', () => {
+      newMsgThreshold.disabled = !newMsgCheck.checked;
+    });
+  }
+
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = 'true';
+    form.addEventListener('input', (e) => {
+      if (e.target instanceof HTMLElement) {
+        e.target.removeAttribute('aria-invalid');
+      }
+      const errEl = document.getElementById('newTimerFormError');
+      if (errEl && !errEl.hidden) {
+        errEl.hidden = true;
+        errEl.textContent = '';
+      }
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('newTimerName');
+      const minInput = document.getElementById('newTimerMinMins');
+      const maxInput = document.getElementById('newTimerMaxMins');
+      const msgCheck = document.getElementById('newTimerMsgEnabled');
+      const thrInput = document.getElementById('newTimerMsgThreshold');
+      const firstMsgInput = document.getElementById('newTimerFirstMessage');
+      const errEl = document.getElementById('newTimerFormError');
+
+      const showFormErr = (text, focusEl) => {
+        if (errEl) {
+          errEl.textContent = text;
+          errEl.hidden = false;
+        }
+        if (focusEl) {
+          focusEl.setAttribute('aria-invalid', 'true');
+          focusEl.focus();
+        }
+      };
+
+      const name = (nameInput?.value || '').trim();
+      if (!name) {
+        showFormErr('Unesi naziv tajmera (npr. Sponzor).', nameInput);
+        return;
+      }
+
+      if (localCustomTimers.some(t => t.name.toLowerCase() === name.toLowerCase())) {
+        showFormErr('Tajmer sa ovim nazivom već postoji.', nameInput);
+        return;
+      }
+
+      const minMins = Number.parseInt(minInput?.value, 10);
+      const maxMins = Number.parseInt(maxInput?.value, 10);
+      if (!Number.isFinite(minMins) || minMins < 1 || minMins > 1440) {
+        showFormErr('Minimalni interval mora biti između 1 i 1440 minuta.', minInput);
+        return;
+      }
+      if (!Number.isFinite(maxMins) || maxMins < 1 || maxMins > 1440) {
+        showFormErr('Maksimalni interval mora biti između 1 i 1440 minuta.', maxInput);
+        return;
+      }
+      if (maxMins < minMins) {
+        showFormErr('Maksimalni interval ne može biti manji od minimalnog.', maxInput);
+        return;
+      }
+
+      const msgEnabled = Boolean(msgCheck?.checked);
+      const threshold = clampTimerInt(thrInput?.value, 1, 1000, 10);
+      const firstMsg = (firstMsgInput?.value || '').trim().slice(0, 500);
+
+      if (firstMsg) {
+        const limits = getPlanLimits();
+        if (limits.maxAutoAnnounces !== Infinity && getTotalAutoMessageCount() >= limits.maxAutoAnnounces) {
+          showFormErr(`Dostignut je limit od ${limits.maxAutoAnnounces} automatskih poruka za ${limits.name} paket.`, firstMsgInput);
+          openUpgradeModal('announces');
+          return;
+        }
+      }
+
+      if (errEl) {
+        errEl.hidden = true;
+        errEl.textContent = '';
+      }
+      [nameInput, minInput, maxInput, firstMsgInput].forEach(el => el && el.removeAttribute('aria-invalid'));
+
+      const newTimer = normalizeCustomTimerClient({
+        id: `tmr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name,
+        enabled: true,
+        time_enabled: true,
+        interval_min_mins: minMins,
+        interval_max_mins: maxMins,
+        msg_enabled: msgEnabled,
+        message_threshold: threshold,
+        messages: firstMsg ? [firstMsg] : []
+      }, localCustomTimers.length);
+
+      localCustomTimers.push(newTimer);
+      expandedCustomTimerIds.add(newTimer.id);
+      setCreateTimerFormOpen(false);
+      renderCustomTimersList();
+      renderAnnounceList();
+      renderPlanLimitBanners();
+      await persistCustomTimers(true);
+      showToast('success', `Poseban tajmer "${newTimer.name}" je kreiran!`);
+    });
+  }
+
+  if (listEl && !listEl.dataset.bound) {
+    listEl.dataset.bound = 'true';
+
+    // Track open/closed state of <details> cards across re-renders
+    listEl.addEventListener('toggle', (e) => {
+      const details = e.target;
+      if (!(details instanceof HTMLDetailsElement)) return;
+      const timerId = details.dataset.timerId;
+      if (!timerId) return;
+      if (details.open) {
+        expandedCustomTimerIds.add(timerId);
+      } else {
+        expandedCustomTimerIds.delete(timerId);
+      }
+    }, true);
+
+    listEl.addEventListener('click', (e) => {
+      // Prevent summary clicks inside the right-side controls from collapsing/expanding the card
+      const stopZone = e.target.closest('[data-stop-summary-toggle="true"]');
+      if (stopZone) {
+        e.stopPropagation();
+      }
+
+      const btn = e.target.closest('button[data-timer-action]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const action = btn.dataset.timerAction;
+      const timerId = btn.dataset.timerId;
+      const timerIdx = localCustomTimers.findIndex(t => t.id === timerId);
+      if (timerIdx === -1) return;
+
+      if (action === 'delete-timer') {
+        if (!pendingTimerDeleteConfirm.has(timerId)) {
+          const timeoutId = setTimeout(() => {
+            pendingTimerDeleteConfirm.delete(timerId);
+            renderCustomTimersList();
+          }, 4000);
+          pendingTimerDeleteConfirm.set(timerId, timeoutId);
+          renderCustomTimersList();
+          return;
+        }
+        clearTimeout(pendingTimerDeleteConfirm.get(timerId));
+        pendingTimerDeleteConfirm.delete(timerId);
+        const removed = localCustomTimers.splice(timerIdx, 1)[0];
+        expandedCustomTimerIds.delete(timerId);
+        renderCustomTimersList();
+        renderAnnounceList();
+        renderPlanLimitBanners();
+        persistCustomTimers(true);
+        showToast('info', `Tajmer "${removed.name}" je obrisan.`);
+        return;
+      }
+
+      if (action === 'add-message') {
+        addMessageToCustomTimer(timerId);
+        return;
+      }
+
+      if (action === 'delete-message') {
+        const msgIdx = Number.parseInt(btn.dataset.msgIndex, 10);
+        const timer = localCustomTimers[timerIdx];
+        if (!Number.isInteger(msgIdx) || msgIdx < 0 || msgIdx >= timer.messages.length) return;
+        timer.messages.splice(msgIdx, 1);
+        renderCustomTimersList();
+        renderAnnounceList();
+        renderPlanLimitBanners();
+        persistCustomTimers(true);
+        showToast('info', `Poruka uklonjena iz tajmera "${timer.name}".`);
+      }
+    });
+
+    listEl.addEventListener('change', (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      const timerId = target.dataset.timerId;
+      if (!timerId) return;
+      const timer = localCustomTimers.find(t => t.id === timerId);
+      if (!timer) return;
+
+      if (target.dataset.timerAction === 'toggle-enabled') {
+        timer.enabled = target.checked;
+        renderCustomTimersList();
+        persistCustomTimers(true);
+        showToast(timer.enabled ? 'success' : 'info', `Tajmer "${timer.name}" je ${timer.enabled ? 'aktiviran' : 'pauziran'}.`);
+        return;
+      }
+
+      const field = target.dataset.timerField;
+      if (!field) return;
+
+      if (field === 'time_enabled') {
+        timer.time_enabled = target.checked;
+        renderCustomTimersList();
+        persistCustomTimers(true);
+      } else if (field === 'msg_enabled') {
+        timer.msg_enabled = target.checked;
+        renderCustomTimersList();
+        persistCustomTimers(true);
+      } else if (field === 'interval_min_mins') {
+        timer.interval_min_mins = clampTimerInt(target.value, 1, 1440, 5);
+        if (timer.interval_max_mins < timer.interval_min_mins) {
+          timer.interval_max_mins = timer.interval_min_mins;
+          const maxInput = document.getElementById(`timerMax_${timerId}`);
+          if (maxInput) maxInput.value = String(timer.interval_max_mins);
+        }
+        target.value = String(timer.interval_min_mins);
+        const pill = listEl.querySelector(`[data-timer-schedule-pill="${CSS.escape(timerId)}"]`);
+        if (pill) pill.textContent = formatTimerScheduleLabel(timer);
+        const hint = listEl.querySelector(`[data-timer-interval-hint="${CSS.escape(timerId)}"]`);
+        if (hint) hint.textContent = formatTimerIntervalHint(timer);
+        scheduleCustomTimersSave('Interval tajmera automatski sačuvan!');
+      } else if (field === 'interval_max_mins') {
+        const clampedMax = clampTimerInt(target.value, 1, 1440, timer.interval_min_mins);
+        timer.interval_max_mins = Math.max(timer.interval_min_mins, clampedMax);
+        target.value = String(timer.interval_max_mins);
+        const pill = listEl.querySelector(`[data-timer-schedule-pill="${CSS.escape(timerId)}"]`);
+        if (pill) pill.textContent = formatTimerScheduleLabel(timer);
+        const hint = listEl.querySelector(`[data-timer-interval-hint="${CSS.escape(timerId)}"]`);
+        if (hint) hint.textContent = formatTimerIntervalHint(timer);
+        scheduleCustomTimersSave('Interval tajmera automatski sačuvan!');
+      } else if (field === 'message_threshold') {
+        timer.message_threshold = clampTimerInt(target.value, 1, 1000, 10);
+        target.value = String(timer.message_threshold);
+        const pill = listEl.querySelector(`[data-timer-schedule-pill="${CSS.escape(timerId)}"]`);
+        if (pill) pill.textContent = formatTimerScheduleLabel(timer);
+        scheduleCustomTimersSave('Pravilo broja poruka automatski sačuvano!');
+      } else if (field === 'name') {
+        const trimmed = target.value.trim().slice(0, 60);
+        if (!trimmed) {
+          target.value = timer.name;
+          showToast('error', 'Naziv tajmera ne može biti prazan.');
+          return;
+        }
+        timer.name = trimmed;
+        target.value = trimmed;
+        const nameDisplay = listEl.querySelector(`[data-timer-name-display="${CSS.escape(timerId)}"]`);
+        if (nameDisplay) nameDisplay.textContent = trimmed;
+        scheduleCustomTimersSave('Naziv tajmera sačuvan!');
+      }
+    });
+
+    listEl.addEventListener('input', (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLInputElement)) return;
+
+      const msgTimerId = target.dataset.timerNewMsg;
+      if (msgTimerId) {
+        const countEl = document.getElementById(`timerNewMsgCount_${msgTimerId}`);
+        const errEl = document.getElementById(`timerNewMsgErr_${msgTimerId}`);
+        if (countEl) countEl.textContent = `${target.value.length} / 500`;
+        if (errEl) {
+          errEl.hidden = true;
+          errEl.textContent = '';
+        }
+        target.removeAttribute('aria-invalid');
+        return;
+      }
+
+      const timerId = target.dataset.timerId;
+      const field = target.dataset.timerField;
+      if (!timerId || !field) return;
+      const timer = localCustomTimers.find(t => t.id === timerId);
+      if (!timer) return;
+
+      if (field === 'name') {
+        const trimmed = target.value.trim().slice(0, 60);
+        if (trimmed) {
+          timer.name = trimmed;
+          const nameDisplay = listEl.querySelector(`[data-timer-name-display="${CSS.escape(timerId)}"]`);
+          if (nameDisplay) nameDisplay.textContent = trimmed;
+          scheduleCustomTimersSave();
+        }
+      }
+    });
+
+    listEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const target = e.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      const msgTimerId = target.dataset.timerNewMsg;
+      if (!msgTimerId) return;
+      e.preventDefault();
+      addMessageToCustomTimer(msgTimerId);
+    });
+  }
 }
 
 async function loadBotStatus() {
@@ -8206,7 +8995,7 @@ function updateOverviewModulesUI() {
       // (isto obrazloženje kao kod overview bedža ispod), a ne samo vremensko pravilo.
       if (key === 'cfgAnnounceTimeEnabled') {
         const msgToggle = document.getElementById('cfgAnnounceMsgEnabled');
-        master.checked = toggle.checked || (msgToggle ? msgToggle.checked : false);
+        master.checked = toggle.checked || (msgToggle ? msgToggle.checked : false) || hasActiveCustomTimers();
       } else {
         master.checked = toggle.checked;
       }
@@ -8226,7 +9015,7 @@ function updateOverviewModulesUI() {
     let isEnabled = toggle ? toggle.checked : true;
     if (m.toggleId === 'cfgAnnounceTimeEnabled') {
       const msgToggle = document.getElementById('cfgAnnounceMsgEnabled');
-      isEnabled = (toggle ? toggle.checked : true) || (msgToggle ? msgToggle.checked : false);
+      isEnabled = (toggle ? toggle.checked : true) || (msgToggle ? msgToggle.checked : false) || hasActiveCustomTimers();
     }
 
     if (isEnabled) {
@@ -8248,14 +9037,20 @@ function updateOverviewModulesUI() {
 async function toggleModuleFromHeader(toggleId, isChecked) {
   const toggle = document.getElementById(toggleId);
   const prevState = toggle ? toggle.checked : !isChecked;
+  const prevTimerStates = toggleId === 'cfgAnnounceTimeEnabled'
+    ? localCustomTimers.map(t => t.enabled)
+    : null;
   if (toggle) toggle.checked = isChecked;
   if (toggleId === 'cfgAnnounceTimeEnabled') {
     // Header/master prekidač je "sve ili ništa" za Automatske poruke: gasi/pali OBA
-    // pravila slanja (vremenski interval i broj poruka), ne samo vremensko pravilo,
-    // jer se korisnik ovde odlučuje za CELU funkciju, ne za jedno pravilo.
+    // standardna pravila slanja, a pri gašenju pauzira i posebne tajmere.
     syncAnnounceTimeToggle(isChecked);
     const msgToggle = document.getElementById('cfgAnnounceMsgEnabled');
     if (msgToggle) msgToggle.checked = isChecked;
+    if (!isChecked && localCustomTimers.length > 0) {
+      localCustomTimers.forEach(t => { t.enabled = false; });
+      renderCustomTimersList();
+    }
   }
 
   // INSTANT SYNCHRONOUS UI UPDATE
@@ -8282,6 +9077,10 @@ async function toggleModuleFromHeader(toggleId, isChecked) {
       syncAnnounceTimeToggle(prevState);
       const msgToggle = document.getElementById('cfgAnnounceMsgEnabled');
       if (msgToggle) msgToggle.checked = prevState;
+      if (prevTimerStates) {
+        localCustomTimers.forEach((t, idx) => { t.enabled = prevTimerStates[idx] ?? false; });
+        renderCustomTimersList();
+      }
     }
     updateOverviewModulesUI();
     showToast('error', 'Greška pri promeni modula. Pokušaj ponovo.', 'error');
@@ -8316,7 +9115,13 @@ async function toggleModuleFromOverview(toggleId) {
   };
 
   // Zapamti prethodni state pre izmene
-  const prevState = toggle.checked;
+  const prevState = toggleId === 'cfgAnnounceTimeEnabled'
+    ? (toggle.checked || (document.getElementById('cfgAnnounceMsgEnabled')?.checked ?? false) || hasActiveCustomTimers())
+    : toggle.checked;
+  const prevMsgState = document.getElementById('cfgAnnounceMsgEnabled')?.checked ?? false;
+  const prevTimerStates = toggleId === 'cfgAnnounceTimeEnabled'
+    ? localCustomTimers.map(t => t.enabled)
+    : null;
   const newState = !prevState;
   const name = moduleNames[toggleId] || 'Modul';
 
@@ -8332,10 +9137,15 @@ async function toggleModuleFromOverview(toggleId) {
     if (master) master.checked = newState;
   } else if (toggleId === 'cfgAnnounceTimeEnabled') {
     // Isto obrazloženje kao u toggleModuleFromHeader: klik na Overview bedž je master
-    // prekidač za CELU funkciju "Automatske poruke", pa gasi/pali oba pravila slanja.
+    // prekidač za CELU funkciju "Automatske poruke", pa gasi/pali oba pravila slanja
+    // i pauzira posebne tajmere pri gašenju.
     syncAnnounceTimeToggle(newState);
     const msgToggle = document.getElementById('cfgAnnounceMsgEnabled');
     if (msgToggle) msgToggle.checked = newState;
+    if (!newState && localCustomTimers.length > 0) {
+      localCustomTimers.forEach(t => { t.enabled = false; });
+      renderCustomTimersList();
+    }
   }
 
   // Odmah osveži izgled znački (on/off) bez loading stanja
@@ -8370,7 +9180,11 @@ async function toggleModuleFromOverview(toggleId) {
     } else if (toggleId === 'cfgAnnounceTimeEnabled') {
       syncAnnounceTimeToggle(prevState);
       const msgToggle = document.getElementById('cfgAnnounceMsgEnabled');
-      if (msgToggle) msgToggle.checked = prevState;
+      if (msgToggle) msgToggle.checked = prevMsgState;
+      if (prevTimerStates) {
+        localCustomTimers.forEach((t, idx) => { t.enabled = prevTimerStates[idx] ?? false; });
+        renderCustomTimersList();
+      }
     }
     updateOverviewModulesUI();
     showToast('error', `Greška pri promeni modula "${name}". Pokušaj ponovo.`);
@@ -13173,10 +13987,13 @@ async function executeBotrixImport() {
 
     } else if (botrixActiveTab === 'timers') {
       const limits = getPlanLimits();
-      const { data: annData } = await getSbPanels().from('auto_messages').select('message').eq('channel_id', activeChannel.id).order('position', { ascending: true });
-      const currentAnnounces = Array.isArray(annData) ? annData.map(r => r.message) : [];
+      const { data: annData } = await getSbPanels().from('auto_messages').select('message, enabled, position').eq('channel_id', activeChannel.id).order('position', { ascending: true });
+      const parsed = parseAutoMessageRowsClient(annData);
+      const currentAnnounces = parsed.standardMessages;
+      localCustomTimers = parsed.customTimers;
+      const customMsgCount = localCustomTimers.reduce((sum, t) => sum + t.messages.length, 0);
 
-      const availableSpace = limits.maxAutoAnnounces - currentAnnounces.length;
+      const availableSpace = limits.maxAutoAnnounces - (currentAnnounces.length + customMsgCount);
       if (availableSpace <= 0) {
         throw new Error(`Dostignut je limit od ${limits.maxAutoAnnounces} automatskih poruka za tvoj ${limits.name} paket! Nadogradi paket za više poruka.`);
       }
@@ -13379,4 +14196,5 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+initCustomTimersUI();
 initAuth();

@@ -62,8 +62,8 @@
 </script>
 
 <!-- Preload i definicija kritičnih stilova -->
-<link href="css/kickot.css?v=20260916-v3" rel="preload" as="style"/>
-<link href="css/kickot.css?v=20260916-v3" rel="stylesheet"/>
+<link href="css/kickot.css?v=20261207-v4" rel="preload" as="style"/>
+<link href="css/kickot.css?v=20261207-v4" rel="stylesheet"/>
 <link href="/assets/favicon.ico" rel="icon" type="image/x-icon"/>
 
 <!-- PWA Manifest -->
@@ -1229,6 +1229,100 @@
 <p class="empty-state__desc">Unesi prvu poruku u polje iznad i klikni Dodaj. Poruke se rotiraju pri
                       svakom slanju.</p>
 </div>
+</div>
+</div>
+</div>
+<!-- Posebni tajmeri (nezavisne grupe automatskih poruka) -->
+<div class="config-section custom-timers-section" id="customTimersSection">
+<div class="custom-timers-header">
+<div class="custom-timers-header__info">
+<h3 class="config-section-title custom-timers-header__title" id="customTimersHeading">
+<svg class="kx-30" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewbox="0 0 24 24" width="16">
+<line x1="10" x2="14" y1="2" y2="2"></line>
+<line x1="12" x2="15" y1="14" y2="11"></line>
+<circle cx="12" cy="14" r="8"></circle>
+</svg>
+<span>Posebni tajmeri</span>
+<span class="custom-timers-count-badge" id="customTimersCountBadge">0 tajmera</span>
+</h3>
+<p class="config-hint custom-timers-header__desc">Napravi odvojene tajmere sa sopstvenim porukama i intervalom (npr. za sponzore ili posebne promocije na 5 do 15 minuta), potpuno nezavisno od standardnih automatskih poruka.</p>
+</div>
+<button aria-controls="createCustomTimerForm" aria-expanded="false" class="btn btn-primary btn-sm custom-timers-add-btn" id="btnToggleCreateTimer" type="button">
+<svg fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewbox="0 0 24 24" width="15">
+<line x1="12" x2="12" y1="5" y2="19"></line>
+<line x1="5" x2="19" y1="12" y2="12"></line>
+</svg>
+<span>Novi tajmer</span>
+</button>
+</div>
+<!-- Forma za kreiranje novog posebnog tajmera -->
+<form aria-labelledby="createCustomTimerTitle" class="custom-timer-create-form" hidden="" id="createCustomTimerForm" novalidate="">
+<div class="custom-timer-create-form__head">
+<span class="custom-timer-create-form__title" id="createCustomTimerTitle">Kreiraj novi poseban tajmer</span>
+<button aria-label="Zatvori formu" class="custom-timer-icon-btn" id="btnCancelCreateTimerTop" type="button">
+<svg fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewbox="0 0 24 24" width="15">
+<line x1="18" x2="6" y1="6" y2="18"></line>
+<line x1="6" x2="18" y1="6" y2="18"></line>
+</svg>
+</button>
+</div>
+<div class="custom-timer-create-grid">
+<div class="config-field">
+<label class="config-label" for="newTimerName">Naziv tajmera <span aria-hidden="true">*</span></label>
+<input aria-describedby="newTimerNameHint newTimerFormError" autocomplete="off" class="form-input" id="newTimerName" maxlength="60" name="timer_name" placeholder="npr. Sponzor" required="" type="text"/>
+<span class="config-hint" id="newTimerNameHint">Ime grupe poruka radi lakšeg snalaženja (do 60 karaktera).</span>
+</div>
+<div class="config-field">
+<label class="config-label" for="newTimerMinMins">Interval slanja (minuta)</label>
+<div class="custom-timer-range-row">
+<div class="input-with-suffix">
+<input aria-describedby="newTimerRangeHint" aria-label="Minimalan interval u minutima" class="form-input" id="newTimerMinMins" inputmode="numeric" max="1440" min="1" name="interval_min_mins" placeholder="5" required="" type="number" value="5"/>
+<span class="input-suffix">od min</span>
+</div>
+<span aria-hidden="true" class="custom-timer-range-sep">do</span>
+<div class="input-with-suffix">
+<input aria-describedby="newTimerRangeHint" aria-label="Maksimalan interval u minutima" class="form-input" id="newTimerMaxMins" inputmode="numeric" max="1440" min="1" name="interval_max_mins" placeholder="15" required="" type="number" value="15"/>
+<span class="input-suffix">do min</span>
+</div>
+</div>
+<span class="config-hint" id="newTimerRangeHint">Za fiksni interval upiši isti broj u oba polja (npr. 10 i 10). Za nasumičan razmak upiši opseg (npr. 5 i 15).</span>
+</div>
+</div>
+<div class="custom-timer-create-extra">
+<div class="custom-timer-msg-rule-row">
+<label class="custom-timer-inline-check" for="newTimerMsgEnabled">
+<input id="newTimerMsgEnabled" name="msg_enabled" type="checkbox"/>
+<span>Zahtevaj i minimalan broj chat poruka pre slanja</span>
+</label>
+<div class="input-with-suffix custom-timer-threshold-box" id="newTimerThresholdWrap">
+<input aria-label="Minimalan broj chat poruka" class="form-input" disabled="" id="newTimerMsgThreshold" inputmode="numeric" max="1000" min="1" name="message_threshold" placeholder="10" type="number" value="10"/>
+<span class="input-suffix">poruka</span>
+</div>
+</div>
+<div class="config-field">
+<label class="config-label" for="newTimerFirstMessage">Prva poruka za ovaj tajmer (opciono)</label>
+<input aria-describedby="newTimerFirstMsgHint" class="form-input" id="newTimerFirstMessage" maxlength="500" name="first_message" placeholder="npr. Proveri našu promo ponudu na linku..." type="text"/>
+<span class="config-hint" id="newTimerFirstMsgHint">Možeš odmah dodati prvu poruku, a ostale dodavati direktno u kartici tajmera.</span>
+</div>
+</div>
+<div aria-live="polite" class="custom-timer-form-error" hidden="" id="newTimerFormError" role="alert"></div>
+<div class="custom-timer-create-actions">
+<button class="btn btn-outline btn-sm" id="btnCancelCreateTimer" type="button">Otkaži</button>
+<button class="btn btn-primary btn-sm" id="btnSubmitCreateTimer" type="submit">Kreiraj tajmer</button>
+</div>
+</form>
+<!-- Lista kreiranih posebnih tajmera -->
+<div aria-labelledby="customTimersHeading" class="custom-timers-list" id="customTimersList">
+<div class="empty-state">
+<div class="empty-state__icon">
+<svg fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewbox="0 0 24 24" width="22">
+<line x1="10" x2="14" y1="2" y2="2"></line>
+<line x1="12" x2="15" y1="14" y2="11"></line>
+<circle cx="12" cy="14" r="8"></circle>
+</svg>
+</div>
+<div class="empty-state__title">Nema posebnih tajmera</div>
+<p class="empty-state__desc">Dodaj poseban tajmer (npr. za sponzora ili promo najave na 5 do 15 minuta) i ubaci samo njegove poruke bez mešanja sa standardnim najavama.</p>
 </div>
 </div>
 </div>
@@ -6483,7 +6577,7 @@ Podesite novo stanje poena za gledaoca.
 <!-- YouTube Iframe API for Audio Player -->
 <script src="https://www.youtube.com/iframe_api"></script>
 <!-- Main Dashboard Core Script -->
-<script src="js/dashboard.js?v=20260918-v8"></script>
+<script src="js/dashboard.js?v=20261207-v9"></script>
 <!-- KickALL Data Layer & Analytics -->
 <script src="../js/data-layer.js?v=20260916-v3" defer></script>
 <script src="../js/route-tracking.js?v=20260916-v3" defer></script>

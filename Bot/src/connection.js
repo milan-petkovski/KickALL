@@ -16,6 +16,7 @@ const commandRouter = require('./commandRouter');
 const channelManager = require('./channelManager');
 const raidDefense = require('./raidDefense');
 const metrics = require('./metrics');
+const autoTimers = require('./autoTimers');
 
 // ─── WEBSOCKET KONEKCIJA & SPLIT-BRAIN DEDUPLICATION ─────────────────────────
 const processedMessageCache = new Map();
@@ -405,6 +406,7 @@ async function obradiPusherPoruku(data) {
 
         if (channelState.isStreamLive && !isFromBotOrStreamer) {
             channelState.porukePosleAnnounce = (channelState.porukePosleAnnounce || 0) + 1;
+            autoTimers.incrementCustomTimerMessages(channelState);
             channelManager.proveriAutoAnnounce(chatroomId);
         }
 

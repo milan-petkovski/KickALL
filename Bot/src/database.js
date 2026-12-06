@@ -2,6 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const config = require('./config');
 const state = require('./state');
 const { log, dobijTrenutniMesec, dobijTrenutniDan, sanitizeInput, isValidUsername, runWithLeaderboardLock } = require('./utils');
+const autoTimers = require('./autoTimers');
 
 // Inicijalizacija Supabase klijenta sa stabilnim WebSocket opcijama za Realtime CDC
 const supabaseOptions = {
@@ -901,7 +902,6 @@ async function ucitajAutoAnnounces(chatroomId) {
             .from('auto_messages')
             .select('message, enabled, position')
             .eq('channel_id', chatroomId)
-            .eq('enabled', true)
             .order('position', { ascending: true });
 
         if (error) throw error;
@@ -909,7 +909,14 @@ async function ucitajAutoAnnounces(chatroomId) {
         const limits = channelState.planLimits || config.PLAN_LIMITS.free;
         const maxAnnounces = limits.maxAutoAnnounces !== undefined ? limits.maxAutoAnnounces : 5;
         const rows = Array.isArray(data) ? data : [];
-        channelState.autoAnnounces = rows.slice(0, maxAnnounces).map(row => row.message);
+        const parsed = autoTimers.parseAutoMessageRows(rows, maxAnnounces);
+
+        channelState.autoAnnounces = parsed.standardMessages;
+        channelState.customTimers = parsed.customTimers;
+        channelState.customTimerRuntime = autoTimers.reconcileTimerRuntime(
+            parsed.customTimers,
+            channelState.customTimerRuntime
+        );
     } catch (err) {
         log('ERR', `Greška pri učitavanju auto-najava za ${chatroomId}: ${err.message}`);
     }
