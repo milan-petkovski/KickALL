@@ -23,6 +23,14 @@ exports.handler = async (event) => {
     return { statusCode: 200, headers, body: '' };
   }
 
+  if (requestOrigin && !allowedOrigins.includes(requestOrigin)) {
+    return {
+      statusCode: 403,
+      headers,
+      body: JSON.stringify({ error: 'Origin not allowed' })
+    };
+  }
+
   const clientIp = event.headers['x-nf-client-connection-ip'] ||
     (event.headers['x-forwarded-for'] ? event.headers['x-forwarded-for'].split(',')[0].trim() : null) ||
     'unknown';
@@ -64,7 +72,7 @@ exports.handler = async (event) => {
     pathSuffix = '/api/channels';
   }
 
-  const ALLOWED_PATHS = ['/api/channels', '/api/kick/logs', '/api/kick/reload', '/api/kick/test-ping', '/api/kick/send-message', '/api/kick/check-moderator', '/api/kick/channel', '/api/kick/follow-check', '/api/global-logout', '/api/check-logout', '/api/kick/update-session'];
+  const ALLOWED_PATHS = ['/api/channels', '/api/kick/logs', '/api/kick/reload', '/api/kick/test-ping', '/api/kick/send-message', '/api/kick/check-moderator', '/api/kick/channel', '/api/kick/follow-check', '/api/global-logout', '/api/check-logout'];
   if (!ALLOWED_PATHS.includes(pathSuffix)) {
     return {
       statusCode: 404,
@@ -75,14 +83,19 @@ exports.handler = async (event) => {
 
   const queryString = event.rawQuery ? `?${event.rawQuery}` : '';
   const targetUrl = `${botBase}${pathSuffix}${queryString}`;
+  const primarySecret = String(secret).split(',')[0].trim();
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
     const fetchOptions = {
       method: event.httpMethod,
       headers: {
         'Content-Type': event.headers['content-type'] || 'application/json',
-        'X-Internal-Token': secret || ''
-      }
+        'X-Internal-Token': primarySecret
+      },
+      signal: controller.signal
     };
 
     if (event.body && event.httpMethod !== 'GET' && event.httpMethod !== 'HEAD') {
@@ -90,6 +103,7 @@ exports.handler = async (event) => {
     }
 
     const response = await fetch(targetUrl, fetchOptions);
+    clearTimeout(timeoutId);
     const contentType = response.headers.get('content-type') || 'application/json';
     const responseText = await response.text();
 
@@ -102,11 +116,13 @@ exports.handler = async (event) => {
       body: responseText
     };
   } catch (error) {
+    clearTimeout(timeoutId);
     console.error('[BotProxy] Greška pri prosleđivanju zahteva bot servisu:', error);
+    const isTimeout = error && error.name === 'AbortError';
     return {
-      statusCode: 502,
+      statusCode: isTimeout ? 504 : 502,
       headers,
-      body: JSON.stringify({ error: 'Failed to connect to Bot service', detail: error.message })
+      body: JSON.stringify({ error: isTimeout ? 'Bot service timeout' : 'Failed to connect to Bot service', detail: error.message })
     };
   }
 };

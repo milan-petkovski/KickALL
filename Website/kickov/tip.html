@@ -29,10 +29,9 @@
   <link rel="stylesheet" href="../css/style.css?v=20260916-v3" />
   <link rel="stylesheet" href="css/kickov.css?v=20260916-v3" />
 
-  <!-- Supabase JS & PayPal JS SDK -->
+  <!-- Supabase JS & Config -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://www.paypal.com/sdk/js?client-id=sb&currency=EUR&enable-funding=venmo,paylater" data-sdk-integration-source="button-factory"></script>
-  <script src="../js/config.js?v=20260916-v3"></script>
+  <script src="../js/config.js?v=20261214-v4"></script>
 </head>
 <body class="tip-page-body">
 
@@ -54,6 +53,9 @@
         <p style="font-size:0.8rem; margin:0;">Donacija ide u potpunosti na nalog streamer-a bez posrednika i bez provizije servisa.</p>
       </div>
     </div>
+
+    <!-- Inline Status Banner (Accessibility & Validation Feedback) -->
+    <div id="tipStatusBanner" role="status" aria-live="polite" hidden style="margin-bottom:16px; padding:12px 14px; border-radius:10px; font-size:0.88rem; font-weight:600; line-height:1.4;"></div>
 
     <!-- Step 1: Form Fill -->
     <form id="tipSubmissionForm">
@@ -128,6 +130,6 @@
 
   </main>
 
-  <script src="js/kickov-tip.js?v=20260916-v3" defer></script>
+  <script src="js/kickov-tip.js?v=20261214-v4" defer></script>
 </body>
 </html>

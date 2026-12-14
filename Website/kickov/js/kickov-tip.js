@@ -32,6 +32,52 @@
   let streamerName = 'Streamer';
   let donorName = '';
   let donorMessage = '';
+  let alertDispatched = false;
+
+  function parseJsonMaybe(val) {
+    if (!val) return null;
+    if (typeof val === 'object') return val;
+    if (typeof val === 'string') {
+      try { return JSON.parse(val); } catch (_) { return null; }
+    }
+    return null;
+  }
+
+  function showToast(arg1, arg2) {
+    const knownTypes = new Set(['error', 'warning', 'success', 'info']);
+    let type = 'info';
+    let message = '';
+    if (knownTypes.has(String(arg1 || '').toLowerCase()) && arg2) {
+      type = String(arg1).toLowerCase();
+      message = String(arg2);
+    } else {
+      message = String(arg1 || '');
+      if (knownTypes.has(String(arg2 || '').toLowerCase())) {
+        type = String(arg2).toLowerCase();
+      }
+    }
+    if (!message) return;
+
+    const banner = document.getElementById('tipStatusBanner');
+    if (banner) {
+      const palette = {
+        error: { bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.45)', color: '#fca5a5' },
+        warning: { bg: 'rgba(245,158,11,0.14)', border: 'rgba(245,158,11,0.45)', color: '#fcd34d' },
+        success: { bg: 'rgba(83,252,24,0.14)', border: 'rgba(83,252,24,0.45)', color: '#86efac' },
+        info: { bg: 'rgba(96,165,250,0.14)', border: 'rgba(96,165,250,0.45)', color: '#93c5fd' }
+      }[type] || { bg: 'rgba(96,165,250,0.14)', border: 'rgba(96,165,250,0.45)', color: '#93c5fd' };
+
+      banner.textContent = message;
+      banner.style.background = palette.bg;
+      banner.style.border = `1px solid ${palette.border}`;
+      banner.style.color = palette.color;
+      banner.hidden = false;
+    }
+
+    if (typeof document.ariaNotify === 'function') {
+      try { document.ariaNotify(message); } catch (_) {}
+    }
+  }
 
   document.addEventListener('DOMContentLoaded', async () => {
     initPresetChips();
@@ -71,7 +117,14 @@
         .maybeSingle();
 
       if (!error && data) {
-        streamerConfig = data.kickov_config || null;
+        const legacyConfig = parseJsonMaybe(data.kickov_config) || {};
+        const alertSettings = parseJsonMaybe(data.kickov_settings) || legacyConfig.alertSettings || null;
+        const paypalSettings = parseJsonMaybe(data.paypal_settings) || legacyConfig.paypalSettings || null;
+        streamerConfig = {
+          ...legacyConfig,
+          alertSettings,
+          paypalSettings
+        };
         if (data.kick_channels && Array.isArray(data.kick_channels) && data.kick_channels[0]) {
           streamerName = data.kick_channels[0].username || data.display_name || 'Streamer';
         } else {
@@ -109,10 +162,13 @@
       // Rate limiting: sprečava spam
       const now = Date.now();
       if (now - lastSubmitTime < MIN_SUBMIT_INTERVAL_MS) {
-        showToast('Sačekajte trenutak pre ponovnog slanja.', 'warning');
+        showToast('warning', 'Sačekajte trenutak pre ponovnog slanja.');
         return;
       }
       lastSubmitTime = now;
+
+      const banner = document.getElementById('tipStatusBanner');
+      if (banner) banner.hidden = true;
 
       donorName = document.getElementById('donorNameInput').value.trim() || 'Anoniman Gledalac';
       selectedAmount = parseFloat(document.getElementById('tipAmountInput').value) || selectedAmount;
@@ -147,7 +203,8 @@
   }
 
   function dispatchObsAlert() {
-    if (!targetUserToken) return;
+    if (!targetUserToken || alertDispatched) return;
+    alertDispatched = true;
 
     const alertConfig = streamerConfig?.alertSettings?.donation || {
       enabled: true,
@@ -194,28 +251,65 @@
     if (successScreen) successScreen.style.display = 'flex';
   }
 
+  function buildPaypalMeUrl(paypalMe, amount) {
+    const cleanHandle = String(paypalMe || '')
+      .trim()
+      .replace(/^https?:\/\/(www\.)?paypal\.me\//i, '')
+      .replace(/^\/+|\/+$/g, '');
+    if (!cleanHandle) return '';
+    return `https://paypal.me/${encodeURIComponent(cleanHandle)}/${encodeURIComponent(amount)}EUR`;
+  }
+
+  function loadPaypalSdk(clientId) {
+    return new Promise((resolve, reject) => {
+      if (window.paypal) return resolve(window.paypal);
+      const script = document.createElement('script');
+      script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=EUR`;
+      script.async = true;
+      script.onload = () => (window.paypal ? resolve(window.paypal) : reject(new Error('PayPal SDK unavailable')));
+      script.onerror = () => reject(new Error('Failed to load PayPal SDK'));
+      document.head.appendChild(script);
+    });
+  }
+
   function renderPaypalSmartButtons() {
     const paypalContainer = document.getElementById('paypal-button-container');
     const meBtn = document.getElementById('btnPaypalMeDirect');
 
-    const paypalMe = streamerConfig?.paypalSettings?.paypalMe;
-    const paypalEmail = streamerConfig?.paypalSettings?.email;
+    const paypalMe = streamerConfig?.paypalSettings?.paypalMe || '';
+    const paypalEmail = streamerConfig?.paypalSettings?.email || '';
+    const paypalClientId = streamerConfig?.paypalSettings?.clientId || '';
 
-    if (paypalMe) {
-      const meUrl = `https://paypal.me/${paypalMe.replace('https://paypal.me/', '')}/${selectedAmount}EUR`;
-      if (meBtn) {
+    if (!paypalMe && !paypalEmail && !paypalClientId) {
+      showToast('warning', 'Strimer još nije podesio PayPal nalog za primanje donacija.');
+      const form = document.getElementById('tipSubmissionForm');
+      const stage2 = document.getElementById('paypalCheckoutStage');
+      const btn = document.getElementById('btnProceedToPaypal');
+      if (form) form.style.display = '';
+      if (stage2) stage2.style.display = 'none';
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Nastavi na PayPal Plaćanje';
+      }
+      return;
+    }
+
+    if (paypalMe && meBtn) {
+      const meUrl = buildPaypalMeUrl(paypalMe, selectedAmount);
+      if (meUrl) {
         meBtn.href = meUrl;
         meBtn.style.display = 'flex';
-        meBtn.addEventListener('click', () => {
+        meBtn.onclick = () => {
+          showToast('info', 'Otvoren je PayPal.me link. Nakon završetka uplate, tvoj alert će se pojaviti na strimu.');
           dispatchObsAlert();
           setTimeout(() => { showSuccessScreen(); }, 1200);
-        });
+        };
       }
     }
 
-    if (window.paypal && paypalContainer) {
+    if (paypalClientId && paypalClientId !== 'sb' && paypalContainer) {
       paypalContainer.innerHTML = '';
-      try {
+      loadPaypalSdk(paypalClientId).then(() => {
         window.paypal.Buttons({
           style: {
             layout: 'vertical',
@@ -223,49 +317,62 @@
             shape: 'rect',
             label: 'paypal'
           },
-          createOrder: function (data, actions) {
+          createOrder: function (_data, actions) {
             return actions.order.create({
               purchase_units: [{
                 amount: {
-                  value: selectedAmount.toString()
+                  value: selectedAmount.toFixed(2)
                 },
                 description: `Napojnica za streamera ${streamerName}`
               }]
             });
           },
-          onApprove: function (data, actions) {
+          onApprove: function (_data, actions) {
             return actions.order.capture().then(function (_details) {
               dispatchObsAlert();
               showSuccessScreen();
             });
           },
           onError: function (err) {
-            console.warn('PayPal Smart Buttons info:', err);
-            // Direct submission fallback
-            dispatchObsAlert();
-            triggerDirectPaypalRedirect(paypalMe, paypalEmail);
+            console.warn('PayPal Smart Buttons error:', err);
+            showToast('error', 'PayPal plaćanje nije uspelo. Pokušajte ponovo ili koristite direktan PayPal link.');
           }
         }).render('#paypal-button-container');
-      } catch (err) {
-        console.warn('PayPal render fallback:', err);
-        triggerDirectPaypalRedirect(paypalMe, paypalEmail);
+      }).catch((err) => {
+        console.warn('PayPal SDK fallback:', err);
+        if (!paypalMe && paypalEmail) {
+          triggerDirectPaypalRedirect(paypalMe, paypalEmail);
+        }
+      });
+    } else if (!paypalMe && paypalEmail) {
+      if (paypalContainer) {
+        paypalContainer.innerHTML = '';
+        const directBtn = document.createElement('button');
+        directBtn.type = 'button';
+        directBtn.className = 'btn-icon-text';
+        directBtn.style.cssText = 'width:100%; justify-content:center; padding:14px; background:#0070ba; color:#ffffff; font-weight:700; border:none; border-radius:12px; font-size:0.95rem; cursor:pointer;';
+        directBtn.textContent = 'Plati direktno putem PayPal-a';
+        directBtn.addEventListener('click', () => {
+          triggerDirectPaypalRedirect('', paypalEmail);
+          dispatchObsAlert();
+          setTimeout(() => { showSuccessScreen(); }, 1200);
+        });
+        paypalContainer.appendChild(directBtn);
       }
-    } else {
-      triggerDirectPaypalRedirect(paypalMe, paypalEmail);
     }
   }
 
   function triggerDirectPaypalRedirect(paypalMe, paypalEmail) {
     if (paypalMe) {
-      const meUrl = `https://paypal.me/${paypalMe.replace('https://paypal.me/', '')}/${selectedAmount}EUR`;
-      window.location.href = meUrl;
+      const meUrl = buildPaypalMeUrl(paypalMe, selectedAmount);
+      if (meUrl) window.open(meUrl, '_blank', 'noopener,noreferrer');
     } else if (paypalEmail) {
       const businessInp = document.getElementById('paypalBusinessInput');
       const amountInp = document.getElementById('paypalAmountInput');
       const stdForm = document.getElementById('paypalStandardForm');
 
       if (businessInp) businessInp.value = paypalEmail;
-      if (amountInp) amountInp.value = selectedAmount;
+      if (amountInp) amountInp.value = selectedAmount.toFixed(2);
       if (stdForm) stdForm.submit();
     }
   }

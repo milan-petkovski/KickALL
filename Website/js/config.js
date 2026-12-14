@@ -27,10 +27,12 @@ window.CONFIG = {
 
     // CORS-safe fetch wrapper
     async fetchWithCORS(url, options = {}) {
-      const backendBase = window.CONFIG ? window.CONFIG.getBackendApiBase() : 'https://kickbot-ihzb.onrender.com';
+      const proxyOrigin = (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol))
+        ? window.location.origin
+        : 'https://kickall.app';
 
       try {
-        const proxyUrl = `${backendBase}/api/proxy`;
+        const proxyUrl = `${proxyOrigin}/api/proxy`;
         const proxyResponse = await fetch(proxyUrl, {
           method: 'POST',
           headers: {

@@ -412,3 +412,44 @@ test('Kickov — kickov-dispatch.js mora postojati i biti ispravno strukturisan 
   // Mora imati CORS
   assert.ok(src.includes('Access-Control-Allow-Origin'), 'kickov-dispatch.js mora imati CORS headere');
 });
+
+test('Kickov BEZBEDNOST — tip.html ne sme učitavati PayPal sandbox (client-id=sb) i kickov-tip.js mora imati showToast i kickov_settings', () => {
+  const tipHtml = fs.readFileSync(path.join(kickovRoot, 'tip.html'), 'utf-8');
+  assert.ok(!tipHtml.includes('client-id=sb'), 'tip.html ne sme učitavati PayPal sandbox SDK (client-id=sb) na produkciji');
+  assert.ok(tipHtml.includes('id="tipStatusBanner"'), 'tip.html mora imati pristupačan inline status banner');
+
+  const tipJs = fs.readFileSync(path.join(kickovRoot, 'js', 'kickov-tip.js'), 'utf-8');
+  assert.ok(tipJs.includes('function showToast'), 'kickov-tip.js mora definisati showToast');
+  assert.ok(tipJs.includes('kickov_settings') && tipJs.includes('paypal_settings'), 'kickov-tip.js mora čitati kickov_settings i paypal_settings iz baze');
+});
+
+test('Kickov BEZBEDNOST — kickov-dispatch.js odbija nepostojeći token strimera (404) i prevelik payload (413)', async () => {
+  const { handler } = require('../netlify/functions/kickov-dispatch');
+  const origUrl = process.env.SUPABASE_URL;
+  const origKey = process.env.SUPABASE_SERVICE_KEY;
+  const origFetch = global.fetch;
+
+  process.env.SUPABASE_URL = 'https://mock.supabase.co';
+  process.env.SUPABASE_SERVICE_KEY = 'mock_key';
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => [] });
+
+  try {
+    const resHuge = await handler({
+      httpMethod: 'POST',
+      headers: { 'x-nf-client-connection-ip': '10.10.0.1' },
+      body: 'x'.repeat(20000)
+    });
+    assert.equal(resHuge.statusCode, 413);
+
+    const resUnknown = await handler({
+      httpMethod: 'POST',
+      headers: { 'x-nf-client-connection-ip': '10.10.0.2', origin: 'https://kickall.app' },
+      body: JSON.stringify({ token: 'nonexistent-token-xyz', donorName: 'Test', amount: 5 })
+    });
+    assert.equal(resUnknown.statusCode, 404);
+  } finally {
+    global.fetch = origFetch;
+    if (origUrl !== undefined) process.env.SUPABASE_URL = origUrl; else delete process.env.SUPABASE_URL;
+    if (origKey !== undefined) process.env.SUPABASE_SERVICE_KEY = origKey; else delete process.env.SUPABASE_SERVICE_KEY;
+  }
+});

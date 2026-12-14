@@ -238,9 +238,24 @@ async function patchUserProfile(supabaseUrl, supabaseKey, userId, payload) {
   return { ok: false, errorText: lastErrorText };
 }
 
+function isRecognizedActivationEvent(eventType) {
+  if (!eventType) return false;
+  return (
+    eventType.includes('created') ||
+    eventType.includes('activated') ||
+    eventType.includes('renewed') ||
+    eventType.includes('updated') ||
+    eventType.includes('resumed') ||
+    eventType.includes('paid') ||
+    eventType.includes('success') ||
+    eventType.includes('completed')
+  );
+}
+
 async function notifyBot(renderBotApiBase, internalSecret, payload, maxRetries = 3) {
   if (!renderBotApiBase) return false;
 
+  const primarySecret = String(internalSecret || '').split(',')[0].trim();
   const url = `${renderBotApiBase.replace(/\/+$/, '')}/api/internal/subscription-sync`;
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
@@ -251,7 +266,8 @@ async function notifyBot(renderBotApiBase, internalSecret, payload, maxRetries =
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-internal-secret': internalSecret || ''
+          'X-Internal-Token': primarySecret,
+          'x-internal-secret': primarySecret
         },
         body: JSON.stringify(payload),
         signal: controller.signal
@@ -412,12 +428,34 @@ exports.handler = async (event) => {
 
   const isCancellation = eventType === 'subscription_cancelled' ||
                          eventType === 'subscription_canceled' ||
+                         eventType === 'subscription_expired' ||
                          eventType === 'payment_refunded' ||
                          eventType === 'payment_failed';
 
-  const { tier: planTier, period: planPeriod } = isCancellation
+  const resolvedOffer = isCancellation
     ? { tier: 'free', period: null }
     : resolvePlanTier(offerId);
+
+  // Zaštita aktivnih pretplatnika: ignoriši informativne/nepoznate događaje bez prepoznatog plaćenog offerId-a
+  if (!isCancellation && resolvedOffer.tier === 'free') {
+    console.warn('[Fungies Webhook] Ignorišem nepoznat događaj ili nepoznat offerId bez spuštanja plana:', {
+      eventType,
+      offerId: offerId || null,
+      isActivationLike: isRecognizedActivationEvent(eventType)
+    });
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({
+        received: true,
+        ignored: true,
+        reason: 'unrecognized_offer_or_event',
+        eventType
+      })
+    };
+  }
+
+  const { tier: planTier, period: planPeriod } = resolvedOffer;
 
   const subscriptionStatus = isCancellation ? 'canceled' : 'active';
 
@@ -486,7 +524,7 @@ exports.handler = async (event) => {
     console.warn('[Fungies Webhook] Bot notifikacija nije uspela posle svih pokušaja. Šaljem u Dead Letter Queue i šaljem Discord uzbunu.');
     const dlqRecord = {
       eventId: payload?.id || payload?.event_id || null,
-      eventType: normalizedEvent,
+      eventType: eventType || 'subscription_activated',
       userId: userProfile.id,
       customerEmail: customerEmail || userProfile.email || '',
       plan: updatePayload.plan,

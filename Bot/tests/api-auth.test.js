@@ -135,3 +135,33 @@ test('Bot API - /api/kick/reload throttle sprečava duple zahteve unutar 2.5 sek
     }
 });
 
+test('Bot API Security - stroga CORS provera odbija tuđe .netlify.app domene i štiti /api/kick/exchange od 413', async () => {
+    const testServer = http.createServer(handleHttpRequest);
+    await new Promise(resolve => testServer.listen(0, resolve));
+    const port = testServer.address().port;
+
+    try {
+        // Tuđi netlify domen ne sme biti reflektovan u Access-Control-Allow-Origin
+        const resEvilCors = await fetch(`http://127.0.0.1:${port}/healthz`, {
+            headers: { 'Origin': 'https://evil-attacker.netlify.app' }
+        });
+        assert.equal(resEvilCors.headers.get('access-control-allow-origin'), 'https://kickall.app');
+
+        // Zvanični KickALL Netlify preview domen sme biti dozvoljen
+        const resPreviewCors = await fetch(`http://127.0.0.1:${port}/healthz`, {
+            headers: { 'Origin': 'https://deploy-preview-1--kickall.netlify.app' }
+        });
+        assert.equal(resPreviewCors.headers.get('access-control-allow-origin'), 'https://deploy-preview-1--kickall.netlify.app');
+
+        // Preveliki POST payload na /api/kick/exchange vraća 413
+        const resHuge = await fetch(`http://127.0.0.1:${port}/api/kick/exchange`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'code=' + 'a'.repeat(20000)
+        });
+        assert.equal(resHuge.status, 413);
+    } finally {
+        testServer.close();
+    }
+});
+

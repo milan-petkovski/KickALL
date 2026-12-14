@@ -170,3 +170,107 @@ test('Fungies Webhook - podrška za rotaciju tajnih ključeva (comma-separated s
     const hexFake = crypto.createHmac('sha256', 'fake_sec').update(payload, 'utf8').digest('hex');
     assert.equal(verifyFungiesSignature(payload, `sha256_${hexFake}`, rotatingSecrets), false);
 });
+
+test('Fungies Webhook - nepoznat događaj bez plaćenog offerId ne spušta korisnika na free', async () => {
+    const secret = 'sec_ignore_test';
+    process.env.FUNGIES_WEBHOOK_SECRET = secret;
+    process.env.SUPABASE_URL = 'https://mock.supabase.co';
+    process.env.SUPABASE_SERVICE_KEY = 'mock_service_key';
+
+    const origFetch = global.fetch;
+    let fetchCalled = false;
+    global.fetch = async () => {
+        fetchCalled = true;
+        throw new Error('DB ne sme biti pozvan za nepoznat događaj');
+    };
+
+    try {
+        const body = JSON.stringify({
+            event: 'customer_updated',
+            data: { client_reference_id: 'user_pro_123' }
+        });
+        const hex = crypto.createHmac('sha256', secret).update(body, 'utf8').digest('hex');
+        const res = await handler({
+            httpMethod: 'POST',
+            headers: { 'x-fngs-signature': `sha256_${hex}` },
+            body
+        });
+        assert.equal(res.statusCode, 200);
+        const parsed = JSON.parse(res.body);
+        assert.equal(parsed.ignored, true);
+        assert.equal(fetchCalled, false);
+    } finally {
+        global.fetch = origFetch;
+        delete process.env.SUPABASE_URL;
+        delete process.env.SUPABASE_SERVICE_KEY;
+    }
+});
+
+test('Fungies Webhook - Dead Letter Queue i Discord alert rade kada je bot nedostupan', async () => {
+    const secret = 'sec_dlq_test';
+    process.env.FUNGIES_WEBHOOK_SECRET = secret;
+    process.env.SUPABASE_URL = 'https://mock.supabase.co';
+    process.env.SUPABASE_SERVICE_KEY = 'mock_service_key';
+    process.env.RENDER_BOT_API_BASE = 'https://mock-bot.onrender.com';
+    process.env.INTERNAL_API_SECRET = 'primary_secret, old_secret';
+    process.env.DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/mock';
+
+    const origFetch = global.fetch;
+    let dlqPayload = null;
+    let discordCalled = false;
+
+    global.fetch = async (url, options = {}) => {
+        const u = String(url);
+        if (u.includes('/rest/v1/user_profiles') && (!options.method || options.method === 'GET')) {
+            return { ok: true, status: 200, json: async () => [{ id: 'user_dlq_1', email: 'test@kickall.app' }] };
+        }
+        if (u.includes('/rest/v1/user_profiles') && options.method === 'PATCH') {
+            return { ok: true, status: 200, text: async () => '[]' };
+        }
+        if (u.includes('/api/internal/subscription-sync')) {
+            assert.equal(options.headers['X-Internal-Token'], 'primary_secret');
+            return { ok: false, status: 503, text: async () => 'Service Unavailable' };
+        }
+        if (u.includes('/rest/v1/payment_dead_letter_queue')) {
+            dlqPayload = JSON.parse(options.body);
+            return { ok: true, status: 201, text: async () => '' };
+        }
+        if (u.includes('discord.com/api/webhooks')) {
+            discordCalled = true;
+            return { ok: true, status: 204, text: async () => '' };
+        }
+        return { ok: false, status: 404, text: async () => '' };
+    };
+
+    try {
+        const body = JSON.stringify({
+            id: 'evt_dlq_99',
+            event: 'subscription_created',
+            data: {
+                client_reference_id: 'user_dlq_1',
+                customer_email: 'test@kickall.app',
+                offer_id: '87a918a2-aa51-4ae2-a25e-26fbb1463116'
+            }
+        });
+        const hex = crypto.createHmac('sha256', secret).update(body, 'utf8').digest('hex');
+        const res = await handler({
+            httpMethod: 'POST',
+            headers: { 'x-fngs-signature': `sha256_${hex}` },
+            body
+        });
+        assert.equal(res.statusCode, 200);
+        const parsed = JSON.parse(res.body);
+        assert.equal(parsed.botNotified, false);
+        assert.ok(dlqPayload, 'DLQ zapis mora biti upisan u Supabase');
+        assert.equal(dlqPayload.event_type, 'subscription_created');
+        assert.equal(dlqPayload.user_id, 'user_dlq_1');
+        assert.equal(discordCalled, true);
+    } finally {
+        global.fetch = origFetch;
+        delete process.env.SUPABASE_URL;
+        delete process.env.SUPABASE_SERVICE_KEY;
+        delete process.env.RENDER_BOT_API_BASE;
+        delete process.env.INTERNAL_API_SECRET;
+        delete process.env.DISCORD_WEBHOOK_URL;
+    }
+});

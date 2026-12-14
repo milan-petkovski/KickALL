@@ -28,6 +28,14 @@ exports.handler = async (event) => {
     };
   }
 
+  if (requestOrigin && !allowedOrigins.includes(requestOrigin)) {
+    return {
+      statusCode: 403,
+      headers,
+      body: JSON.stringify({ error: 'Origin not allowed' })
+    };
+  }
+
   if (event.httpMethod !== 'POST') {
     return {
       statusCode: 405,
@@ -115,6 +123,26 @@ exports.handler = async (event) => {
       };
     }
 
+    // Stroga bela lista putanja kada se gađa interni Render bot servis
+    const ALLOWED_BOT_PATHS = new Set([
+      '/api/kick/reload',
+      '/api/kick/test-ping',
+      '/api/kick/logs',
+      '/api/kick/check-moderator',
+      '/api/kick/channel',
+      '/api/kick/follow-check',
+      '/api/avatar',
+      '/api/check-logout'
+    ]);
+    const isBotHost = url.hostname === 'kickbot-ihzb.onrender.com';
+    if (isBotHost && !ALLOWED_BOT_PATHS.has(url.pathname)) {
+      return {
+        statusCode: 403,
+        headers,
+        body: JSON.stringify({ error: 'Bot path not allowed', detail: `Path ${url.pathname} cannot be accessed via public proxy` })
+      };
+    }
+
     // Make the proxy request with timeout
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
@@ -131,9 +159,9 @@ exports.handler = async (event) => {
       }
     }
 
-    // Ako zahtev ide ka zvaničnom Render bot servisu, automatski priloži X-Internal-Token
-    if (url.hostname === 'kickbot-ihzb.onrender.com' && process.env.INTERNAL_API_SECRET) {
-      sanitizedHeaders['X-Internal-Token'] = process.env.INTERNAL_API_SECRET;
+    // Ako zahtev ide ka dozvoljenoj ruti zvaničnog Render bot servisa, priloži primarni X-Internal-Token
+    if (isBotHost && process.env.INTERNAL_API_SECRET) {
+      sanitizedHeaders['X-Internal-Token'] = String(process.env.INTERNAL_API_SECRET).split(',')[0].trim();
     }
 
     const proxyOptions = {

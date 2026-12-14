@@ -16,7 +16,7 @@
       <img src="https://img.shields.io/badge/Node.js-24.x-brightgreen?style=flat-square" alt="Node.js" />
     </a>
     <a href="#code-testing-and-verification">
-      <img src="https://img.shields.io/badge/Tests-288%2F288%20Passing-brightgreen?style=flat-square" alt="Tests" />
+      <img src="https://img.shields.io/badge/Tests-305%2F305%20Passing-brightgreen?style=flat-square" alt="Tests" />
     </a>
   </p>
 
@@ -76,6 +76,7 @@ _Direct link:_ [`https://kickall.app/kickot/`](https://kickall.app/kickot/)
 
 - **Anti-Spam & Anti-Raid Shield**: Intelligent detection of repeated phrases, message flooding, and automatic stripping of hidden zero-width characters used to bypass word filters.
 - **Custom Commands (`!commands`)**: Build unlimited custom commands with cooldown protection, granular permission tiers (everyone, subscriber, moderator, broadcaster), and dynamic variables (`{user}`, `{targ}`, `{count}`).
+- **Independent Scheduled Timers**: Configure multiple autonomous recurring message timers per channel with custom minute-range intervals, message rotation pools, and instant pause/resume toggles.
 - **Watchtime Economy & Leaderboards**: Automated viewer tracking, custom XP progression, and live rankings for the most active community members.
 - **Minigames & Entertainment**: Interactive audience engagement features like coin flips, point gambles, and duel challenges.
 
@@ -228,7 +229,7 @@ The project utilizes the native Node.js test runner for rapid, zero-overhead aut
 
 | Command                     | Description                                                                                                                   |
 | :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| **`npm test`**              | Runs the full suite of **288 automated tests** (bot mechanics, anti-spam filters, serverless functions, overlay routing, and security proxies). |
+| **`npm test`**              | Runs the full suite of **305 automated tests** (bot mechanics, scheduled auto-timers, anti-spam filters, serverless functions, overlay routing, and security proxies). |
 | **`npm run test:bot`**      | Runs tests isolated to the Bot server and chat processing engine.                                                             |
 | **`npm run test:website`**  | Runs tests for Netlify serverless functions, webhook signatures, and rate limiters.                                           |
 | **`npm run test:coverage`** | Produces a detailed test coverage report.                                                                                     |

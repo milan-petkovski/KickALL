@@ -58,11 +58,28 @@ exports.handler = async (event) => {
     return { statusCode: 200, headers: corsHeaders, body: '' };
   }
 
+  if (requestOrigin && !ALLOWED_ORIGINS.includes(requestOrigin)) {
+    return {
+      statusCode: 403,
+      headers: corsHeaders,
+      body: JSON.stringify({ error: 'Origin not allowed' })
+    };
+  }
+
   if (event.httpMethod !== 'POST') {
     return {
       statusCode: 405,
       headers: corsHeaders,
       body: JSON.stringify({ error: 'Method not allowed' })
+    };
+  }
+
+  const MAX_BODY_BYTES = 15000;
+  if (event.body && event.body.length > MAX_BODY_BYTES) {
+    return {
+      statusCode: 413,
+      headers: corsHeaders,
+      body: JSON.stringify({ error: 'Payload too large' })
     };
   }
 
@@ -138,6 +155,27 @@ exports.handler = async (event) => {
   };
 
   try {
+    // ── 0. Provera da streamer token pripada postojećem profilu u Supabase ──
+    const profileRes = await fetch(
+      `${supabaseUrl}/rest/v1/user_profiles?id=eq.${encodeURIComponent(safeToken)}&select=id`,
+      { headers: sbHeaders }
+    );
+    if (!profileRes.ok) {
+      return {
+        statusCode: 502,
+        headers: corsHeaders,
+        body: JSON.stringify({ error: 'Greška pri proveri naloga strimera.' })
+      };
+    }
+    const profiles = await profileRes.json();
+    if (!Array.isArray(profiles) || profiles.length === 0) {
+      return {
+        statusCode: 404,
+        headers: corsHeaders,
+        body: JSON.stringify({ error: 'Nepoznat token strimera.' })
+      };
+    }
+
     // ── 1. Broadcast alert ka Supabase Realtime ──
     const channelName = `kickov_alerts:${safeToken}`;
     const broadcastPayload = {

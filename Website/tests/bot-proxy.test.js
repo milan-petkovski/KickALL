@@ -121,3 +121,27 @@ test('Bot Proxy - Odbija preveliki payload (>50KB) sa statusom 413', async () =>
     assert.equal(body.error, 'Payload too large');
     if (originalSecret) process.env.INTERNAL_API_SECRET = originalSecret;
 });
+
+test('Bot Proxy - Blokira /api/kick/update-session (404) i nedozvoljeni Origin (403)', async () => {
+    process.env.INTERNAL_API_SECRET = 'test_secret_123';
+
+    const resSession = await handler({
+        httpMethod: 'POST',
+        path: '/.netlify/functions/bot-proxy/api/kick/update-session',
+        headers: { 'x-nf-client-connection-ip': '1.2.3.9' },
+        body: JSON.stringify({ session_cookie: 'fake_cookie_value' })
+    });
+    assert.equal(resSession.statusCode, 404);
+
+    const resEvilOrigin = await handler({
+        httpMethod: 'GET',
+        path: '/.netlify/functions/bot-proxy/api/channels',
+        headers: {
+            'x-nf-client-connection-ip': '1.2.3.10',
+            origin: 'https://attacker.netlify.app'
+        }
+    });
+    assert.equal(resEvilOrigin.statusCode, 403);
+
+    if (originalSecret) process.env.INTERNAL_API_SECRET = originalSecret;
+});

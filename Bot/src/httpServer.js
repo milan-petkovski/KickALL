@@ -1,6 +1,7 @@
 // HTTP Server i API rute za komunikaciju sa dashboard-om i webhook servisima
 
 const http = require('http');
+const crypto = require('crypto');
 const state = require('./state');
 const utils = require('./utils');
 const database = require('./database');
@@ -62,6 +63,14 @@ function resolveKickRedirectUri(candidate) {
     return 'https://kickall.app/auth/kick/callback/';
 }
 
+function timingSafeEquals(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string') return false;
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function verifyInternalToken(req) {
     const rawSecret = process.env.INTERNAL_API_SECRET || process.env.INTERNAL_SECRET;
     if (!rawSecret) {
@@ -75,8 +84,8 @@ function verifyInternalToken(req) {
     const authHeader = req.headers['authorization'];
 
     for (const secret of validSecrets) {
-        if (tokenHeader && tokenHeader === secret) return true;
-        if (authHeader && (authHeader === `Bearer ${secret}` || authHeader === secret)) return true;
+        if (tokenHeader && timingSafeEquals(String(tokenHeader), secret)) return true;
+        if (authHeader && (timingSafeEquals(String(authHeader), `Bearer ${secret}`) || timingSafeEquals(String(authHeader), secret))) return true;
     }
     return false;
 }
@@ -121,7 +130,11 @@ async function handleHttpRequest(req, res) {
         'http://127.0.0.1:3000'
     ].filter(Boolean);
 
-    if (origin && (allowedOrigins.includes(origin) || origin.endsWith('.netlify.app'))) {
+    const isKickallNetlifyOrigin = origin && (
+        origin === 'https://kickall.netlify.app' ||
+        /^https:\/\/[a-z0-9-]+--kickall\.netlify\.app$/i.test(origin)
+    );
+    if (origin && (allowedOrigins.includes(origin) || isKickallNetlifyOrigin)) {
         res.setHeader('Access-Control-Allow-Origin', origin);
     } else {
         res.setHeader('Access-Control-Allow-Origin', 'https://kickall.app');
@@ -247,68 +260,67 @@ async function handleHttpRequest(req, res) {
 
         // ─── Kick OAuth2 Token Exchange API (za Live Server / 5500) ──────────
         if (parsedUrl.pathname === '/api/kick/exchange' && req.method === 'POST') {
-            let body = '';
-            req.on('data', chunk => { body += chunk.toString(); });
-            req.on('end', async () => {
-                try {
-                    const params = new URLSearchParams(body);
-                    const code = params.get('code');
-                    const codeVerifier = params.get('code_verifier') || '';
-                    const requestedRedirectUri = params.get('redirect_uri');
-                    const normalizedRequestedRedirectUri = normalizeKickRedirectUri(requestedRedirectUri);
-                    const redirectUri = resolveKickRedirectUri(requestedRedirectUri);
-                    if (!code) {
-                        res.writeHead(400, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ error: 'Missing code' }));
-                        return;
-                    }
+            try {
+                const body = await readRequestBody(req, res, 15000);
+                const params = new URLSearchParams(body);
+                const code = params.get('code');
+                const codeVerifier = params.get('code_verifier') || '';
+                const requestedRedirectUri = params.get('redirect_uri');
+                const normalizedRequestedRedirectUri = normalizeKickRedirectUri(requestedRedirectUri);
+                const redirectUri = resolveKickRedirectUri(requestedRedirectUri);
+                if (!code) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Missing code' }));
+                    return;
+                }
 
-                    if (requestedRedirectUri && !normalizedRequestedRedirectUri) {
-                        res.writeHead(400, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ error: 'Invalid redirect_uri format' }));
-                        return;
-                    }
+                if (requestedRedirectUri && !normalizedRequestedRedirectUri) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Invalid redirect_uri format' }));
+                    return;
+                }
 
-                    if (normalizedRequestedRedirectUri && !ALLOWED_KICK_REDIRECT_URIS.has(normalizedRequestedRedirectUri)) {
-                        res.writeHead(400, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ error: 'redirect_uri is not allowed' }));
-                        return;
-                    }
+                if (normalizedRequestedRedirectUri && !ALLOWED_KICK_REDIRECT_URIS.has(normalizedRequestedRedirectUri)) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'redirect_uri is not allowed' }));
+                    return;
+                }
 
-                    const tokenRes = await fetch('https://id.kick.com/oauth/token', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: new URLSearchParams({
-                            grant_type: 'authorization_code',
-                            client_id: process.env.KICK_CLIENT_ID,
-                            client_secret: process.env.KICK_CLIENT_SECRET,
-                            redirect_uri: redirectUri,
-                            code: code,
-                            code_verifier: codeVerifier
-                        }).toString()
-                    });
+                const tokenRes = await fetch('https://id.kick.com/oauth/token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({
+                        grant_type: 'authorization_code',
+                        client_id: process.env.KICK_CLIENT_ID,
+                        client_secret: process.env.KICK_CLIENT_SECRET,
+                        redirect_uri: redirectUri,
+                        code: code,
+                        code_verifier: codeVerifier
+                    }).toString()
+                });
 
-                    if (!tokenRes.ok) {
-                        const errText = await tokenRes.text();
-                        utils.log('ERR', `[AUTH] Kick token exchange greška: ${errText}`);
-                        res.writeHead(502, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ error: 'Token exchange failed', detail: errText }));
-                        return;
-                    }
+                if (!tokenRes.ok) {
+                    const errText = await tokenRes.text();
+                    utils.log('ERR', `[AUTH] Kick token exchange greška: ${errText}`);
+                    res.writeHead(502, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Token exchange failed', detail: errText }));
+                    return;
+                }
 
-                    const tokenData = await tokenRes.json();
-                    res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({
-                        access_token: tokenData.access_token,
-                        token_type: tokenData.token_type || 'Bearer',
-                        expires_in: tokenData.expires_in || 3600,
-                        scope: tokenData.scope || ''
-                    }));
-                } catch (err) {
+                const tokenData = await tokenRes.json();
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    access_token: tokenData.access_token,
+                    token_type: tokenData.token_type || 'Bearer',
+                    expires_in: tokenData.expires_in || 3600,
+                    scope: tokenData.scope || ''
+                }));
+            } catch (err) {
+                if (err.message !== 'PAYLOAD_TOO_LARGE') {
                     res.writeHead(500, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ error: 'Internal error', detail: err.message }));
                 }
-            });
+            }
             return;
         }
 
@@ -353,7 +365,7 @@ async function handleHttpRequest(req, res) {
                     return;
                 }
 
-                const channelRes = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${username}`);
+                const channelRes = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${encodeURIComponent(String(username).trim().replace(/^@/, ''))}`);
                 let chatroomId = userId;
                 let slug = username;
                 if (channelRes.ok) {
@@ -388,7 +400,8 @@ async function handleHttpRequest(req, res) {
             }
 
             try {
-                const channelRes = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${username}`);
+                const safeUsername = String(username).trim().replace(/^@/, '');
+                const channelRes = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${encodeURIComponent(safeUsername)}`);
                 let avatar = '';
                 let chatroomId = '';
                 let userId = '';
@@ -431,25 +444,29 @@ async function handleHttpRequest(req, res) {
                 return;
             }
             try {
-                const body = await new Promise((resolve) => {
-                    let data = '';
-                    req.on('data', chunk => data += chunk);
-                    req.on('end', () => resolve(data));
-                });
+                const body = await readRequestBody(req, res, 10000);
                 const { userId } = JSON.parse(body || '{}');
 
                 if (!global.logoutCache) {
                     global.logoutCache = new Map();
                 }
+                const now = Date.now();
+                if (global.logoutCache.size > 200) {
+                    for (const [uid, ts] of global.logoutCache.entries()) {
+                        if (now - ts >= 300000) global.logoutCache.delete(uid);
+                    }
+                }
                 if (userId) {
-                    global.logoutCache.set(userId, Date.now());
+                    global.logoutCache.set(String(userId), now);
                 }
 
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true }));
             } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Internal error', detail: err.message }));
+                if (err.message !== 'PAYLOAD_TOO_LARGE') {
+                    res.writeHead(500, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Internal error', detail: err.message }));
+                }
             }
             return;
         }
@@ -490,7 +507,8 @@ async function handleHttpRequest(req, res) {
             }
 
             try {
-                const apiRes = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${username}`);
+                const safeUsername = String(username).trim().replace(/^@/, '');
+                const apiRes = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${encodeURIComponent(safeUsername)}`);
                 if (apiRes.ok) {
                     const data = await apiRes.json();
                     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -526,7 +544,7 @@ async function handleHttpRequest(req, res) {
                 let data = null;
                 // 1. Primarno: Kick v2 API
                 try {
-                    const resV2 = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${cleanChannel}/users/${cleanTarget}`);
+                    const resV2 = await utils.fetchKickAPI(`https://kick.com/api/v2/channels/${encodeURIComponent(cleanChannel)}/users/${encodeURIComponent(cleanTarget)}`);
                     if (resV2 && resV2.ok) {
                         data = await resV2.json();
                     }
@@ -537,7 +555,7 @@ async function handleHttpRequest(req, res) {
                     try {
                         const token = await kickAuth.getAccessToken();
                         if (token) {
-                            const resAuth = await fetch(`https://api.kick.com/public/v1/channels/${cleanChannel}/users/${cleanTarget}`, {
+                            const resAuth = await fetch(`https://api.kick.com/public/v1/channels/${encodeURIComponent(cleanChannel)}/users/${encodeURIComponent(cleanTarget)}`, {
                                 headers: {
                                     'Authorization': `Bearer ${token}`,
                                     'Accept': 'application/json'

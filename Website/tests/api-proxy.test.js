@@ -90,3 +90,65 @@ test('API Proxy - Dozvoljen domen (kick.com) prolazi i vraca proxy odgovor', asy
         global.fetch = origFetch;
     }
 });
+
+test('API Proxy - Blokira neovlašćene interne rute na Render botu (403)', async () => {
+    const blockedUrls = [
+        'https://kickbot-ihzb.onrender.com/api/internal/subscription-sync',
+        'https://kickbot-ihzb.onrender.com/api/kick/update-session',
+        'https://kickbot-ihzb.onrender.com/api/kick/send-message',
+        'https://kickbot-ihzb.onrender.com/api/channels'
+    ];
+    for (let i = 0; i < blockedUrls.length; i++) {
+        const res = await handler({
+            httpMethod: 'POST',
+            headers: { 'x-nf-client-connection-ip': `10.0.1.${i + 1}` },
+            body: JSON.stringify({ targetUrl: blockedUrls[i], method: 'POST' })
+        });
+        assert.equal(res.statusCode, 403, `Putanja ${blockedUrls[i]} mora biti blokirana`);
+    }
+});
+
+test('API Proxy - Dozvoljava dashboard rutu /api/kick/reload i prosleđuje primarni token', async () => {
+    const origSecret = process.env.INTERNAL_API_SECRET;
+    process.env.INTERNAL_API_SECRET = 'primary_tok, legacy_tok';
+    const origFetch = global.fetch;
+    let sentToken = '';
+
+    global.fetch = async (_url, opts) => {
+        sentToken = opts.headers['X-Internal-Token'];
+        return {
+            status: 200,
+            headers: new Map([['content-type', 'application/json']]),
+            text: async () => JSON.stringify({ success: true })
+        };
+    };
+
+    try {
+        const res = await handler({
+            httpMethod: 'POST',
+            headers: {
+                'x-nf-client-connection-ip': '10.0.1.50',
+                origin: 'https://kickall.app'
+            },
+            body: JSON.stringify({ targetUrl: 'https://kickbot-ihzb.onrender.com/api/kick/reload?chatroom_id=123' })
+        });
+        assert.equal(res.statusCode, 200);
+        assert.equal(sentToken, 'primary_tok');
+    } finally {
+        global.fetch = origFetch;
+        if (origSecret !== undefined) process.env.INTERNAL_API_SECRET = origSecret;
+        else delete process.env.INTERNAL_API_SECRET;
+    }
+});
+
+test('API Proxy - Odbija nedozvoljeni cross-origin Origin sa 403', async () => {
+    const res = await handler({
+        httpMethod: 'POST',
+        headers: {
+            'x-nf-client-connection-ip': '10.0.1.60',
+            origin: 'https://evil-site.example'
+        },
+        body: JSON.stringify({ targetUrl: 'https://kick.com/api/v2/channels/test' })
+    });
+    assert.equal(res.statusCode, 403);
+});
