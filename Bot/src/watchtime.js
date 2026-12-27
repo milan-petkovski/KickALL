@@ -102,7 +102,7 @@ async function sacuvajWatchtime(chatroomId) {
             const { dobijTrenutniMesec, dobijTrenutniDan } = require('./utils');
             const database = require('./database');
             const limitFn = database.limitDbConcurrency || (fn => fn());
-            const trenutniMesec = dobijTrenutniMesec();
+            const trenutniMesec = channelState.tekuciMesecLeaderboarda || dobijTrenutniMesec();
             const trenutniDan = dobijTrenutniDan();
             const godinaStr = trenutniMesec.split('-')[1] || String(new Date().getFullYear());
 
@@ -235,6 +235,10 @@ async function sacuvajWatchtime(chatroomId) {
 async function watchtimeTick(chatroomId) {
     const channelState = state.getChannelState(chatroomId);
     if (!channelState || !channelState.isStreamLive) return;
+
+    const database = require('./database');
+    if (typeof database.proveriIResetujMesec === 'function') database.proveriIResetujMesec(chatroomId);
+    if (typeof database.proveriIResetujDan === 'function') database.proveriIResetujDan(chatroomId);
 
     const sada = Date.now();
     let nesto = false;
@@ -369,6 +373,10 @@ function formatWatchtime(ukupnoMinuta) {
 async function handleWatchtime(chatroomId, sender, rawArgs) {
     const channelState = state.getChannelState(chatroomId);
     if (!channelState) return;
+
+    const database = require('./database');
+    if (typeof database.proveriIResetujMesec === 'function') database.proveriIResetujMesec(chatroomId);
+    if (typeof database.proveriIResetujDan === 'function') database.proveriIResetujDan(chatroomId);
 
     const tokens = (rawArgs || '').trim().split(/\s+/).filter(Boolean);
     let targetUser = '';
@@ -613,6 +621,7 @@ async function handleTopWatchtime(chatroomId, numRaw) {
 module.exports = {
     ucitajWatchtime,
     sacuvajWatchtime,
+    watchtimeTick,
     registrujAktivnogGledaoca,
     ocistiAktivneGledaoce,
     pokreniWatchtimeTick,

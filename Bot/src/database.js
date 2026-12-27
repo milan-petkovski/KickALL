@@ -267,12 +267,19 @@ function proveriIResetujMesec(chatroomId) {
     const trenutniMesec = dobijTrenutniMesec();
     if (channelState.tekuciMesecLeaderboarda && channelState.tekuciMesecLeaderboarda !== trenutniMesec) {
         const stariMesec = channelState.tekuciMesecLeaderboarda;
-        log('INFO', `[${channelState.channelUsername || chatroomId}] Novi mesec detektovan tokom rada bota (${stariMesec} -> ${trenutniMesec}). Resetujem mesečni leaderboard.`);
+        log('INFO', `[${channelState.channelUsername || chatroomId}] Novi mesec detektovan tokom rada bota (${stariMesec} -> ${trenutniMesec}). Resetujem mesečni leaderboard, watchtime i ekonomiju.`);
 
         channelState.leaderboard = {};
         channelState.leaderboardDeltas = {};
-        channelState.tekuciMesecLeaderboarda = trenutniMesec;
         channelState.leaderboardDirty = false;
+        channelState.watchtime = {};
+        channelState.watchtimeDeltas = {};
+        channelState.watchtimeDirty = false;
+        channelState.economy = {};
+        channelState.economyDeltas = new Set();
+        channelState.economyDirty = false;
+        channelState.lastAnnouncedLevel = {};
+        channelState.tekuciMesecLeaderboarda = trenutniMesec;
     }
 }
 
@@ -284,12 +291,16 @@ function proveriIResetujDan(chatroomId) {
         channelState.tekuciDanLeaderboarda = trenutniDan;
         channelState.leaderboardDaily = channelState.leaderboardDaily || {};
         channelState.leaderboardDailyDeltas = channelState.leaderboardDailyDeltas || {};
+        channelState.watchtimeDaily = channelState.watchtimeDaily || {};
+        channelState.watchtimeDailyDeltas = channelState.watchtimeDailyDeltas || {};
     } else if (channelState.tekuciDanLeaderboarda !== trenutniDan) {
         const stariDan = channelState.tekuciDanLeaderboarda;
-        log('INFO', `[${channelState.channelUsername || chatroomId}] Novi dan detektovan tokom rada bota (${stariDan} -> ${trenutniDan}). Resetujem dnevni leaderboard.`);
+        log('INFO', `[${channelState.channelUsername || chatroomId}] Novi dan detektovan tokom rada bota (${stariDan} -> ${trenutniDan}). Resetujem dnevni leaderboard i dnevni watchtime.`);
 
         channelState.leaderboardDaily = {};
         channelState.leaderboardDailyDeltas = {};
+        channelState.watchtimeDaily = {};
+        channelState.watchtimeDailyDeltas = {};
         channelState.tekuciDanLeaderboarda = trenutniDan;
     }
 }

@@ -16,7 +16,7 @@
       <img src="https://img.shields.io/badge/Node.js-24.x-brightgreen?style=flat-square" alt="Node.js" />
     </a>
     <a href="#code-testing-and-verification">
-      <img src="https://img.shields.io/badge/Tests-305%2F305%20Passing-brightgreen?style=flat-square" alt="Tests" />
+      <img src="https://img.shields.io/badge/Tests-308%2F308%20Passing-brightgreen?style=flat-square" alt="Tests" />
     </a>
   </p>
 
@@ -229,7 +229,7 @@ The project utilizes the native Node.js test runner for rapid, zero-overhead aut
 
 | Command                     | Description                                                                                                                   |
 | :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| **`npm test`**              | Runs the full suite of **305 automated tests** (bot mechanics, scheduled auto-timers, anti-spam filters, serverless functions, overlay routing, and security proxies). |
+| **`npm test`**              | Runs the full suite of **308 automated tests** (bot mechanics, scheduled auto-timers, anti-spam filters, serverless functions, overlay routing, and security proxies). |
 | **`npm run test:bot`**      | Runs tests isolated to the Bot server and chat processing engine.                                                             |
 | **`npm run test:website`**  | Runs tests for Netlify serverless functions, webhook signatures, and rate limiters.                                           |
 | **`npm run test:coverage`** | Produces a detailed test coverage report.                                                                                     |

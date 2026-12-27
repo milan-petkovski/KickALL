@@ -2189,4 +2189,9 @@ window.addEventListener('storage', (event) => {
             userMenu.classList.remove('open');
         });
     }
+
+    const currentYear = String(new Date().getFullYear());
+    document.querySelectorAll('.js-current-year').forEach((el) => {
+        el.textContent = currentYear;
+    });
 });

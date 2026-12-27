@@ -3,25 +3,23 @@
     <!-- Main KickALL Homepage -->
     <url>
         <loc>https://kickall.app/</loc>
-        <lastmod>2026-07-28</lastmod>
+        <lastmod>2026-12-27</lastmod>
         <changefreq>weekly</changefreq>
         <priority>1.0</priority>
     </url>
-    
-
 
     <!-- Terms of Service -->
     <url>
         <loc>https://kickall.app/terms.html</loc>
-        <lastmod>2026-07-28</lastmod>
+        <lastmod>2026-12-27</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.3</priority>
     </url>
-    
+
     <!-- Privacy Policy -->
     <url>
         <loc>https://kickall.app/privacy.html</loc>
-        <lastmod>2026-07-28</lastmod>
+        <lastmod>2026-12-27</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.3</priority>
     </url>
@@ -29,7 +27,7 @@
     <!-- Pricing -->
     <url>
         <loc>https://kickall.app/pricing.html</loc>
-        <lastmod>2026-08-03</lastmod>
+        <lastmod>2026-12-27</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.4</priority>
     </url>
@@ -37,7 +35,7 @@
     <!-- Refund Policy -->
     <url>
         <loc>https://kickall.app/refund.html</loc>
-        <lastmod>2026-08-03</lastmod>
+        <lastmod>2026-12-27</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.3</priority>
     </url>
@@ -45,7 +43,7 @@
     <!-- Public Donation Tip Page -->
     <url>
         <loc>https://kickall.app/kickov/tip</loc>
-        <lastmod>2026-09-16</lastmod>
+        <lastmod>2026-12-27</lastmod>
         <changefreq>weekly</changefreq>
         <priority>0.7</priority>
     </url>

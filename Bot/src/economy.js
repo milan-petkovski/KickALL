@@ -69,6 +69,9 @@ function dodajXP(chatroomId, username, xpBonus = 15, pointsBonus = 5, isSub = fa
     const channelState = state.getChannelState(chatroomId);
     if (!channelState) return;
 
+    const database = require('./database');
+    if (typeof database.proveriIResetujMesec === 'function') database.proveriIResetujMesec(chatroomId);
+
     const cleanUsername = sanitizeInput(username);
     const key = cleanUsername.toLowerCase();
 

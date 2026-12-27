@@ -148,7 +148,7 @@ async function pinujPoruku(chatroomId, messageId) {
     const channelUsername = channelState.channelUsername;
     try {
         const { gotScraping } = await import('got-scraping');
-        const url = `https://kick.com/api/v2/channels/${channelUsername}/pinned-message`;
+        const url = `https://kick.com/api/v2/channels/${encodeURIComponent(channelUsername)}/pinned-message`;
         const res = await gotScraping({
             url,
             method: 'POST',
@@ -193,7 +193,7 @@ async function odpinujPoruku(chatroomId) {
     const channelUsername = channelState.channelUsername;
     try {
         const { gotScraping } = await import('got-scraping');
-        const url = `https://kick.com/api/v2/channels/${channelUsername}/pinned-message`;
+        const url = `https://kick.com/api/v2/channels/${encodeURIComponent(channelUsername)}/pinned-message`;
         const res = await gotScraping({
             url,
             method: 'DELETE',
