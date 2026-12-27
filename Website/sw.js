@@ -1,5 +1,5 @@
 // KickALL Service Worker for PWA functionality
-const CACHE_NAME = 'kickall-v23';
+const CACHE_NAME = 'kickall-v24';
 
 const ASSETS_TO_CACHE = [
   '/',

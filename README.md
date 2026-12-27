@@ -253,7 +253,7 @@ Every donation means a lot and directly supports server infrastructure, Pusher r
 
 ## License & Author
 
-This project is open-source software licensed under the [MIT License](LICENSE).
+This project is open-source software licensed under the [MIT License](https://github.com/milan-petkovski/kickALL/blob/main/LICENSE).
 
 - **Author & Maintainer**: Milan Petkovski
 - **Official Website**: [https://kickall.app](https://kickall.app)
