@@ -466,7 +466,7 @@
   "privacy": {
     "backLink": "← Back to Home",
     "title": "Privacy Policy",
-    "subtitle": "2026 Data protection standards fully compliant with EU GDPR, EU Data Act, NIS2 Directive, EU AI Act, and global privacy frameworks.",
+    "subtitle": "Modern data protection standards fully compliant with EU GDPR, EU Data Act, NIS2 Directive, EU AI Act, and global privacy frameworks.",
     "lastUpdated": "Last updated: <span class=\"highlight\">August 14, 2026</span>",
     "navIntro": "1. Introduction & Controller",
     "navBases": "2. Legal Bases for Processing",
@@ -543,14 +543,14 @@
     "navAi": "14. EU AI Act & Automation",
     "navDsa": "15. Digital Services Act (DSA)",
     "section14": "14. EU AI Act & Automation Transparency (Regulation EU 2024/1689)",
-    "aiText": "In compliance with the 2026 EU Artificial Intelligence Act, KickALL clearly discloses its automated systems: Kickot bot and companion tools operate as minimal-risk automation/AI utilities. Our systems never perform subliminal manipulation, biometric categorization, or autonomous legal decision-making without human-in-the-loop oversight. Stream chat participants are clearly informed when interacting with automated bot features.",
+    "aiText": "In compliance with the EU Artificial Intelligence Act (Regulation EU 2024/1689), KickALL clearly discloses its automated systems: Kickot bot and companion tools operate as minimal-risk automation/AI utilities. Our systems never perform subliminal manipulation, biometric categorization, or autonomous legal decision-making without human-in-the-loop oversight. Stream chat participants are clearly informed when interacting with automated bot features.",
     "section15": "15. Digital Services Act (DSA - Regulation EU 2022/2065) & Single Point of Contact",
     "dsaText": "As an intermediary digital service provider, KickALL complies with EU DSA obligations. We maintain a designated Single Point of Contact for users and European authorities to report illegal content, bot abuse, or intellectual property infringements at: contact@milanwebportal.com. Inquiries are audited within 24-48 hours with transparent dispute escalation."
   },
   "terms": {
     "backLink": "← Back to Home",
     "title": "Terms of Service",
-    "subtitle": "2026 Terms of Service aligned with EU DSA, EU Data Act, NIS2 cybersecurity benchmarks, and Fungies Merchant of Record standards.",
+    "subtitle": "Terms of Service aligned with EU DSA, EU Data Act, NIS2 cybersecurity benchmarks, and Fungies Merchant of Record standards.",
     "lastUpdated": "Last updated: <span class=\"highlight\">August 14, 2026</span>",
     "navAgreement": "1. Acceptance of Terms",
     "navDisclaimer": "2. Independence & Disclaimer",
@@ -656,7 +656,7 @@
   "refund": {
     "backLink": "← Back to Home",
     "title": "Refund Policy",
-    "subtitle": "2026 Refund and consumer rights policy adhering to EU Consumer Rights Directive, PCI-DSS v4.0, and Fungies MoR standards.",
+    "subtitle": "Refund and consumer rights policy adhering to EU Consumer Rights Directive, PCI-DSS v4.0, and Fungies MoR standards.",
     "lastUpdated": "Last updated: <span class=\"highlight\">August 14, 2026</span>",
     "navOverview": "1. Overview & Fungies MoR",
     "nav14Days": "2. 14-Day Right of Withdrawal",

@@ -466,7 +466,7 @@
   "privacy": {
     "backLink": "← Nazad na početnu",
     "title": "Politika Privatnosti",
-    "subtitle": "Standardi zaštite podataka za 2026. godinu usklađeni sa EU GDPR, Zakonom o zaštiti podataka o ličnosti RS, EU Data Act-om, NIS2 direktivom i EU AI Act-om.",
+    "subtitle": "Savremeni standardi zaštite podataka usklađeni sa EU GDPR, Zakonom o zaštiti podataka o ličnosti RS, EU Data Act-om, NIS2 direktivom i EU AI Act-om.",
     "lastUpdated": "Poslednje ažuriranje: <span class=\"highlight\">14. Avgust 2026.</span>",
     "navIntro": "1. Uvod i Rukovalac",
     "navBases": "2. Pravni osnovi obrade",
@@ -543,14 +543,14 @@
     "navAi": "14. EU AI Act i automatizacija",
     "navDsa": "15. Digital Services Act (DSA)",
     "section14": "14. EU AI Act i Transparentnost Veštačke Inteligencije (Uredba EU 2024/1689)",
-    "aiText": "U skladu sa EU AI Act regulativom za 2026. godinu, KickALL transparentno definiše korišćenje automatizovanih algoritama: Kickot bot i povezani moduli funkcionišu kao sistemi automatizacije niske rizičnosti (Low-Risk AI / Automation). Naši sistemi ne vrše manipulaciju ponašanjem korisnika, biometrijsku identifikaciju niti donose pravne odluke bez ljudskog nadzora. Korisnici live chata su u svakom trenutku svesni da komuniciraju sa automatizovanim bot sistemom.",
+    "aiText": "U skladu sa EU AI Act regulativom (Uredba EU 2024/1689), KickALL transparentno definiše korišćenje automatizovanih algoritama: Kickot bot i povezani moduli funkcionišu kao sistemi automatizacije niske rizičnosti (Low-Risk AI / Automation). Naši sistemi ne vrše manipulaciju ponašanjem korisnika, biometrijsku identifikaciju niti donose pravne odluke bez ljudskog nadzora. Korisnici live chata su u svakom trenutku svesni da komuniciraju sa automatizovanim bot sistemom.",
     "section15": "15. Digital Services Act (DSA - Uredba EU 2022/2065) i Tačka Kontakta",
     "dsaText": "Kao provajder posredničkih digitalnih servisa (Intermediary Service), KickALL ispunjava zahteve DSA regulative. Uspostavljena je jedinstvena tačka kontakta (Single Point of Contact) za korisnike i regulatorne organe za prijavu nezakonitog sadržaja ili zloupotrebe chatbota putem emaila: contact@milanwebportal.com. Svi prigovori se razmatraju u roku od 24-48h uz mogućnost žalbe."
   },
   "terms": {
     "backLink": "← Nazad na početnu",
     "title": "Uslovi Korišćenja",
-    "subtitle": "Standardi korišćenja za 2026. godinu usklađeni sa regulativama EU DSA, EU Data Act, NIS2 standardima i Fungies Merchant of Record sistemom.",
+    "subtitle": "Savremeni standardi korišćenja usklađeni sa regulativama EU DSA, EU Data Act, NIS2 standardima i Fungies Merchant of Record sistemom.",
     "lastUpdated": "Poslednje ažuriranje: <span class=\"highlight\">14. Avgust 2026.</span>",
     "navAgreement": "1. Prihvatanje uslova",
     "navDisclaimer": "2. Nezavisnost od Kick-a",
@@ -656,7 +656,7 @@
   "refund": {
     "backLink": "← Nazad na početnu",
     "title": "Politika Povraćaja Novca",
-    "subtitle": "Pravila o povraćaju sredstava za 2026. godinu u skladu sa EU Direktivom o pravima potrošača, PCI-DSS v4.0 i globalnim Fungies MoR standardima.",
+    "subtitle": "Pravila o povraćaju sredstava u skladu sa EU Direktivom o pravima potrošača, PCI-DSS v4.0 i globalnim Fungies MoR standardima.",
     "lastUpdated": "Poslednje ažuriranje: <span class=\"highlight\">14. Avgust 2026.</span>",
     "navOverview": "1. Pregled i Fungies MoR",
     "nav14Days": "2. Pravo na odustanak (14 dana)",
